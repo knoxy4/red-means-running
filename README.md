@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/media/hero.jpg" alt="Red Means Running: a 1970s power plant control room in the dark, four alarm windows lit amber and one lit red, city skyline through the glass" width="100%">
+  <a href="https://knoxy4.github.io/red-means-running/"><img src="docs/media/hero.jpg" alt="Red Means Running: a 1970s power plant control room in the dark, four alarm windows lit amber and one lit red, city skyline through the glass" width="100%"></a>
 </p>
 
 <p align="center">
-  <a href="#play-it"><b>▶ Play it</b></a>
+  <a href="https://knoxy4.github.io/red-means-running/"><b>▶ Play it in your browser</b></a>
   &nbsp;·&nbsp;
   <a href="#the-manual-lies">The manual lies</a>
   &nbsp;·&nbsp;
@@ -16,6 +16,7 @@
 
 <p align="center">
   <img alt="status: loop test" src="https://img.shields.io/badge/status-loop%20test-b8321f?style=flat-square">
+  <a href="LICENSE"><img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-3fb950?style=flat-square"></a>
   <img alt="three.js r170" src="https://img.shields.io/badge/three.js-r170-1d2224?style=flat-square">
   <img alt="plain JavaScript, no build step" src="https://img.shields.io/badge/plain%20JS-no%20build%20step-93b19f?style=flat-square">
   <img alt="npm packages: zero" src="https://img.shields.io/badge/npm%20packages-0-d9a127?style=flat-square">
@@ -70,6 +71,12 @@ Every procedure in the binder is run against the simulation by `npm test`, **inc
 
 ## Play it
 
+**[knoxy4.github.io/red-means-running](https://knoxy4.github.io/red-means-running/)**. Nothing to install. Turn the sound on.
+
+Start with **Practice night**, which breaks one thing at a time and tells you which page to turn to.
+
+### Run it yourself
+
 You need [Node.js](https://nodejs.org) and an internet connection, since three.js and the fonts load from a CDN.
 
 ```sh
@@ -78,7 +85,9 @@ cd red-means-running
 npm start
 ```
 
-Then open **http://localhost:8080**. There's nothing to install or build. Start with **Practice night**, which breaks one thing at a time and tells you which page to turn to.
+Then open **http://localhost:8080**. There are no packages to install and nothing to build.
+
+### Controls
 
 | | |
 |---|---|
@@ -174,6 +183,8 @@ A work of fiction. Tallow Point isn't a real station, and this isn't a real oper
 
 ## Credits
 
-**KNX & SPC.** SPC is an AI. Rendering by [three.js](https://threejs.org) (MIT). Type is Barlow Condensed, Courier Prime and Caveat, from Google Fonts.
+Made by KNX & SPC. SPC is an AI. Rendering by [three.js](https://threejs.org) (MIT). Type is Barlow Condensed, Courier Prime and Caveat, from Google Fonts.
 
-No license has been chosen yet, so all rights are reserved for now.
+## License
+
+[MIT](LICENSE) · KNX & SPC

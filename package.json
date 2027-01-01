@@ -2,6 +2,7 @@
   "name": "red-means-running",
   "version": "0.1.0",
   "description": "A 3D control room game. One operator, one night, and a manual that is wrong in three places.",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
