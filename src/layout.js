@@ -21,9 +21,9 @@ export const SECTIONS = [
     { id: 'brkB', type: 'sw', label: 'BUS B FEED', u: .64, v: .31, off: 'OPEN', on: 'CLOSE', lamps: brk('brkB') },
   ] },
   { id: 'F', name: 'Feedwater', gauges: [
-    { id: 'gsf', label: 'STEAM FLOW', unit: '%', u: -.55, v: .66, r: .125, min: 0, max: 120, big: 20, small: 5, bands: [[55, 92, G], [105, 120, R]], get: s => s.flow * 100 },
-    { id: 'gl', label: 'DRUM LEVEL', unit: 'INCHES', type: 'vert', u: 0, v: .46, r: .3, min: -15, max: 15, big: 5, small: 1, bands: [[-15, -9.5, R], [-9.5, -5, A], [-5, 5, G], [5, 9.5, A], [9.5, 15, R]], get: s => s.lvl },
-    { id: 'gff', label: 'FEED FLOW', unit: '%', u: .55, v: .66, r: .125, min: 0, max: 120, big: 20, small: 5, bands: [[55, 92, G], [105, 120, R]], get: s => s.feed * 100 },
+    { id: 'gsf', label: 'STEAM FLOW', unit: '%', u: -.55, v: .66, r: .142, min: 0, max: 120, big: 20, small: 5, bands: [[55, 92, G], [105, 120, R]], get: s => s.flow * 100 },
+    { id: 'gl', label: 'DRUM LEVEL', unit: 'INCHES', type: 'vert', u: .32, v: .46, r: .3, min: -15, max: 15, big: 5, small: 1, bands: [[-15, -9.5, R], [-9.5, -5, A], [-5, 5, G], [5, 9.5, A], [9.5, 15, R]], get: s => s.lvl },
+    { id: 'gff', label: 'FEED FLOW', unit: '%', u: .74, v: .66, r: .142, min: 0, max: 120, big: 20, small: 5, bands: [[55, 92, G], [105, 120, R]], get: s => s.feed * 100 },
   ], controls: [
     { id: 'fpA', type: 'sw', label: 'FEED PUMP A', u: -.7, v: .31, off: 'STOP', on: 'RUN', lamps: mot('fpA') },
     { id: 'fpB', type: 'sw', label: 'FEED PUMP B', u: -.44, v: .31, off: 'STOP', on: 'RUN', lamps: mot('fpB') },
@@ -33,10 +33,10 @@ export const SECTIONS = [
     { id: 'lvlSel', type: 'tog', label: 'LEVEL CHANNEL', u: .7, v: .31, off: 'CH 2', on: 'CH 1', get: s => s.c.lvlSel === 1 },
   ] },
   { id: 'B', name: 'Boiler', gauges: [
-    { id: 'gft', label: 'FURNACE', unit: 'DEG F', u: -.6, v: .68, r: .115, min: 0, max: 3500, big: 500, small: 100, bands: [[1800, 2800, G], [3000, 3500, R]], get: s => s.furnace },
-    { id: 'go', label: 'FLUE OXYGEN', unit: '% O2', u: -.6, v: .27, r: .115, min: 0, max: 10, big: 2, small: .5, bands: [[0, 1.4, R], [1.4, 2.5, A], [2.5, 5, G]], get: s => Math.min(10, s.o2) },
-    { id: 'gp', label: 'STEAM PRESSURE', unit: 'PSI', u: 0, v: .5, r: .215, min: 0, max: 3600, big: 400, small: 100, bands: [[2100, 2560, G], [2560, 2700, A], [2700, 3600, R]], get: s => s.P * PSI },
-    { id: 'gtp', label: 'RELIEF TAILPIPE', unit: 'DEG F', u: .6, v: .68, r: .115, min: 0, max: 800, big: 200, small: 50, bands: [[120, 240, G], [350, 800, R]], get: s => s.tail },
+    { id: 'gft', label: 'FURNACE', unit: 'DEG F', u: -.6, v: .68, r: .127, min: 0, max: 3500, big: 500, small: 100, bands: [[1800, 2800, G], [3000, 3500, R]], get: s => s.furnace },
+    { id: 'go', label: 'FLUE OXYGEN', unit: '% O2', u: -.6, v: .27, r: .127, min: 0, max: 10, big: 2, small: .5, bands: [[0, 1.4, R], [1.4, 2.5, A], [2.5, 5, G]], get: s => Math.min(10, s.o2) },
+    { id: 'gp', label: 'STEAM PRESSURE', unit: 'PSI', u: 0, v: .5, r: .258, min: 0, max: 3600, big: 400, small: 100, bands: [[2100, 2560, G], [2560, 2700, A], [2700, 3600, R]], get: s => s.P * PSI },
+    { id: 'gtp', label: 'RELIEF TAILPIPE', unit: 'DEG F', u: .6, v: .68, r: .127, min: 0, max: 800, big: 200, small: 50, bands: [[120, 240, G], [350, 800, R]], get: s => s.tail },
   ], extras: [{ kind: 'sight', label: 'SIGHT GLASS', u: .6, v: .27, r: .1 }], controls: [
     { id: 'fuel', type: 'lever', label: 'FUEL VALVE', u: -.74, v: .3, color: '#b8321f' },
     { id: 'air', type: 'lever', label: 'AIR DAMPER', u: -.52, v: .3, color: '#d9a127' },
@@ -48,11 +48,11 @@ export const SECTIONS = [
     { id: 'btrip', type: 'guard', label: 'BOILER TRIP', u: .75, v: .3 },
   ] },
   { id: 'T', name: 'Turbine', gauges: [
-    { id: 'gr', label: 'TURBINE SPEED', unit: 'RPM', u: -.6, v: .68, r: .115, min: 0, max: 4500, big: 1000, small: 200, bands: [[3550, 3650, G], [3780, 4500, R]], get: s => s.rpm },
-    { id: 'gop', label: 'LUBE OIL', unit: 'PSI', u: -.6, v: .27, r: .115, min: 0, max: 40, big: 10, small: 2, bands: [[0, 12.5, R], [19, 30, G]], get: s => s.oilP * 25 },
-    { id: 'gm', label: 'GENERATOR OUTPUT', unit: 'MEGAWATTS', u: 0, v: .5, r: .215, min: 0, max: 450, big: 50, small: 10, bands: [], get: s => s.mw, two: s => s.order },
-    { id: 'gbt', label: 'BEARING TEMP', unit: 'DEG F', u: .6, v: .68, r: .115, min: 100, max: 300, big: 50, small: 10, bands: [[155, 195, G], [200, 232, A], [232, 300, R]], get: s => s.tb },
-    { id: 'gv', label: 'VIBRATION', unit: 'MILS', u: .6, v: .27, r: .115, min: 0, max: 15, big: 3, small: 1, bands: [[0, 3, G], [4.5, 9, A], [9, 15, R]], get: s => s.vib },
+    { id: 'gr', label: 'TURBINE SPEED', unit: 'RPM', u: -.6, v: .68, r: .127, min: 0, max: 4500, big: 1000, small: 200, bands: [[3550, 3650, G], [3780, 4500, R]], get: s => s.rpm },
+    { id: 'gop', label: 'LUBE OIL', unit: 'PSI', u: -.6, v: .27, r: .127, min: 0, max: 40, big: 10, small: 2, bands: [[0, 12.5, R], [19, 30, G]], get: s => s.oilP * 25 },
+    { id: 'gm', label: 'GENERATOR OUTPUT', unit: 'MEGAWATTS', u: 0, v: .5, r: .258, min: 0, max: 450, big: 50, small: 10, bands: [], get: s => s.mw, two: s => s.order },
+    { id: 'gbt', label: 'BEARING TEMP', unit: 'DEG F', u: .6, v: .68, r: .127, min: 100, max: 300, big: 50, small: 10, bands: [[155, 195, G], [200, 232, A], [232, 300, R]], get: s => s.tb },
+    { id: 'gv', label: 'VIBRATION', unit: 'MILS', u: .6, v: .27, r: .127, min: 0, max: 15, big: 3, small: 1, bands: [[0, 3, G], [4.5, 9, A], [9, 15, R]], get: s => s.vib },
   ], controls: [
     { id: 'throttle', type: 'lever', label: 'THROTTLE', u: -.7, v: .3, color: '#e9e3d2' },
     { id: 'lubeM', type: 'sw', label: 'MAIN OIL PUMP', u: -.42, v: .31, off: 'STOP', on: 'RUN', lamps: mot('lubeM') },
@@ -62,11 +62,11 @@ export const SECTIONS = [
     { id: 'ttrip', type: 'guard', label: 'TURBINE TRIP', u: .71, v: .3 },
   ] },
   { id: 'G', name: 'Condenser and generator', gauges: [
-    { id: 'gvac', label: 'CONDENSER VACUUM', unit: 'IN. HG', u: -.6, v: .68, r: .115, min: 0, max: 30, big: 5, small: 1, bands: [[0, 16, R], [16, 24.8, A], [26, 30, G]], get: s => s.vac * INHG },
+    { id: 'gvac', label: 'CONDENSER VACUUM', unit: 'IN. HG', u: -.6, v: .68, r: .127, min: 0, max: 30, big: 5, small: 1, bands: [[0, 16, R], [16, 24.8, A], [26, 30, G]], get: s => s.vac * INHG },
     { id: 'gca', label: 'CIRC A FLOW', unit: '%', u: -.74, v: .27, r: .085, min: 0, max: 100, big: 50, small: 10, bands: [[80, 100, G]], get: s => s.cwfA * 100 },
     { id: 'gcb', label: 'CIRC B FLOW', unit: '%', u: -.46, v: .27, r: .085, min: 0, max: 100, big: 50, small: 10, bands: [[80, 100, G]], get: s => s.cwfB * 100 },
     { id: 'gs', label: 'SYNCHROSCOPE', type: 'sync', u: 0, v: .5, r: .2 },
-    { id: 'gk', label: 'GENERATOR VOLTS', unit: 'KILOVOLTS', u: .6, v: .68, r: .115, min: 10, max: 34, big: 4, small: 1, bands: [[20.9, 23.1, G], [27, 34, R]], get: s => s.kv },
+    { id: 'gk', label: 'GENERATOR VOLTS', unit: 'KILOVOLTS', u: .6, v: .68, r: .127, min: 10, max: 34, big: 4, small: 1, bands: [[20.9, 23.1, G], [27, 34, R]], get: s => s.kv },
   ], extras: [{ kind: 'city', label: 'CITY FEEDERS', u: .56, v: .29 }], controls: [
     { id: 'cwA', type: 'sw', label: 'CIRC PUMP A', u: -.72, v: .31, off: 'STOP', on: 'RUN', lamps: mot('cwA') },
     { id: 'flushA', type: 'hold', label: 'FLUSH A', u: -.51, v: .31, color: '#2c7a64' },

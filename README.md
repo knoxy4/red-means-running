@@ -33,10 +33,16 @@ Keep the city lit from 2200 to 0600. Keep the boiler in one piece. It takes ten 
 <p align="center">
   <img src="docs/media/trap.gif" alt="A feed pump dies. The player follows the typed manual and starts the spare. Its starting current trips the whole bus, and the oil pump, a fan and a circulating pump go down with it." width="800">
   <br>
-  <sub><b>Not a mock-up.</b> Captured from the running game, captions added. The second failure isn't scripted. It's just what starting that pump does.</sub>
+  <sub>Captured from an earlier build, captions added. The second failure isn't scripted. It's just what starting that pump does.</sub>
 </p>
 
 ## The board
+
+<p align="center">
+  <a href="docs/media/boiler.jpg"><img src="docs/media/room.jpg" alt="The view from the operator's chair, with the boiler in front and the city lit beyond the windows" width="100%"></a>
+  <br>
+  <sub>Unit 3 at the start of the shift. Click the image for a closer look at the boiler controls.</sub>
+</p>
 
 <p align="center">
   <img src="docs/media/board.jpg" alt="All five control panels unrolled side by side: electrical, feedwater, boiler, turbine, and condenser and generator" width="100%">
@@ -45,6 +51,8 @@ Keep the city lit from 2200 to 0600. Keep the boiler in one piece. It takes ten 
 </p>
 
 **32 controls. 21 gauges. 40 alarm windows.** Every one is wired to the simulation. There are no dummy switches.
+
+The chart beside the drum level gauge traces steam flow in red and feedwater in blue. The shift log on the desk records the latest events. [See the board after a Bus B outage](docs/media/incident.jpg).
 
 The name is the first thing you have to learn. On American power plant boards, a red lamp means the breaker is [closed and the machine is live](https://restservice.epri.com/publicdownload/000000003002022398/0/Product). Green means it's stopped. Everybody gets this backwards once.
 
@@ -99,7 +107,7 @@ Then open **http://localhost:8080**. There are no packages to install and nothin
 | **Acknowledge alarms** | `Space` |
 | **Pause** | `P` |
 
-It has touch controls too.
+On desktop the controls fade after a few seconds of inactivity. Move the mouse or press a key to bring them back. Touch controls stay on screen.
 
 ## The plant
 
@@ -161,10 +169,15 @@ The bots read the plant's numbers directly, and they never misread a dial or pan
 | [`src/sim.js`](src/sim.js) | The whole plant. No graphics, no browser, no dependencies |
 | [`src/layout.js`](src/layout.js) | What sits where on each panel |
 | [`src/board.js`](src/board.js) | Builds the room and moves the needles, lamps and levers |
-| [`src/art.js`](src/art.js) | Paints the enamel, dials, labels and skyline. There are no image files in the game |
+| [`src/art.js`](src/art.js) | Paints the scales and labels and splits the night skyline into six districts |
+| [`src/hardware.js`](src/hardware.js) | Builds the gauges, two-pen recorder and animated furnace sight glass |
+| [`src/room.js`](src/room.js) | Lights the room and builds the windows, lectern and binder |
+| [`src/rain.js`](src/rain.js) | Renders rain, refraction and reflected lights on the windows |
+| [`src/desk.js`](src/desk.js) | Builds the phone, work lamp and shift log |
+| [`assets/`](assets/) | Generated textures for the skyline, enamel, service wall and desk materials |
 | [`src/audio.js`](src/audio.js) | Every sound, synthesized. There are no audio files either |
 | [`src/manual.js`](src/manual.js) | The binder, typed and pencilled |
-| [`src/main.js`](src/main.js) | Camera, hands, and the start and end sheets |
+| [`src/main.js`](src/main.js) | Camera, controls, and the start and end sheets |
 | [`tests/manual.test.mjs`](tests/manual.test.mjs) | Runs every emergency procedure against the plant: `npm test` |
 | [`tools/bots.mjs`](tools/bots.mjs) | The night shift, without people: `npm run bots` |
 

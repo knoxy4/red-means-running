@@ -1,7 +1,8 @@
-// Glue: camera, hands, manual, sound cues, start and end sheets. The plant itself lives in sim.js.
+// Glue: camera, controls, manual, sound cues, start and end sheets. The plant itself lives in sim.js.
 import * as THREE from 'three';
 import { createSim, DT, SHIFT, ENDS, ALARMS, MOTORS, grade, clock } from './sim.js';
 import { SECTIONS, ALL } from './layout.js';
+import { loadFinishes } from './art.js';
 import { buildBoard, yawOf, STEP } from './board.js';
 import { makeAudio } from './audio.js';
 import { PAGES, TABS } from './manual.js';
@@ -11,15 +12,16 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), NAME = Object.fromEntrie
 const best = { get() { try { return +localStorage.getItem('rmr.best') || 0; } catch { return 0; } }, set(v) { try { localStorage.setItem('rmr.best', v); } catch {} } };
 
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('v'), antialias: true, powerPreference: 'high-performance' }); } catch { $('load').textContent = 'This browser has 3D graphics turned off, so the board cannot be drawn.'; throw new Error('no webgl'); }
-renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.02;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.02;
+const finishes = loadFinishes();
 try { await Promise.race([Promise.all(['600 30px "Barlow Condensed"', '700 30px "Barlow Condensed"', '500 30px "Barlow Condensed"', '700 30px Caveat'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 3500))]); } catch {}
-const B = buildBoard(renderer, touch ? 680 : 1040), cam = new THREE.PerspectiveCamera(55, 1, .05, 20), audio = makeAudio();
+const B = buildBoard(renderer, touch ? 680 : 1120, await finishes), cam = new THREE.PerspectiveCamera(55, 1, .05, 20), audio = makeAudio();
 
 let sim = createSim(1, 'quiet'), hist = [], playing = false, paused = false, acc = 0, now = 0, last = 0, seed = 0, callN = 0, logN = 0, hints = [], endAt = 0;
-const view = { yaw: 0, pitch: -.1, lean: 0, tyaw: 0, tpitch: -.1, tlean: 0, shake: 0 }, key = {};
+const view = { yaw: 0, pitch: -.067, lean: 0, tyaw: 0, tpitch: -.067, tlean: 0, shake: 0 }, key = {};
 const YMAX = yawOf(4) + .12;
 
-// ---------- hands ----------
+// ---------- controls ----------
 const stepN = () => Math.round(sim.t / DT);
 function act(id, v) { if (!playing || paused || sim.over) return false; if (id === 'test') { B.st.test = 2.2; audio.play('click'); press(id); return true; } hist.push([stepN(), id, v]); const ok = sim.act(id, v); if (!ok) { const p = B.parts[id]; if (p) p.kick = -.45; } press(id); return ok; }
 const press = id => { const p = B.parts[id]; if (p && p.b) p.press = 1; };
@@ -37,6 +39,16 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let hover = null, 
 const pickAt = (x, y) => { ndc.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.setFromCamera(ndc, cam); const h = ray.intersectObjects(B.hits, false)[0]; return h ? h.object.userData.id : null; };
 function tipAt(id, txt, bad) { const t = $('tip'); t.textContent = txt || state(id); t.className = bad ? 'no' : ''; t.style.opacity = 1; const w = t.offsetWidth; t.style.transform = `translate(${clamp(px + 16, 6, innerWidth - w - 6)}px,${clamp(py - 40, 6, innerHeight - 40)}px)`; tipHold = txt ? now + 1.4 : 0; }
 const cv = $('v');
+// Leave an unobstructed view when the mouse is still. Keep touch controls,
+// keyboard focus and manual navigation available at all times.
+let fadeHUD;
+function wakeHUD() {
+  if (touch) return;
+  document.body.classList.remove('immersive');
+  clearTimeout(fadeHUD);
+  fadeHUD = setTimeout(() => document.body.classList.add('immersive'), 3800);
+}
+for (const event of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(event, wakeHUD, { passive: true });
 cv.addEventListener('pointerdown', e => { if (!playing || paused) return; cv.setPointerCapture(e.pointerId); px = e.clientX; py = e.clientY; pts.set(e.pointerId, [px, py]); if (pts.size > 1) { drag = null; return; }
   const id = e.button === 0 ? pickAt(px, py) : null, c = NAME[id]; drag = { id, x: px, y: py, sx: px, sy: py, kind: !id ? 'look' : c?.type === 'lever' || c?.type === 'knob' ? 'move' : c?.type === 'hold' ? 'hold' : 'tap', from: id && val(id) };
   if (drag.kind === 'hold') { act(id, true); B.parts[id].down = true; audio.play('click'); } });
@@ -74,7 +86,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pla
 
 // ---------- shift ----------
 const HINT = { strainer: 'EP-7, Vacuum tab', cooler: 'EP-6, Turbine tab', fan: 'EP-3, Fire tab', 'feed pump': 'EP-2, Feed tab', level: 'EP-10, Feed tab', transformer: 'EP-1, Power tab' };
-function begin(mode, sd, replay) { seed = sd || Math.floor(1000 + Math.random() * 9000); sim = createSim(seed, mode); hist = []; callN = logN = 0; hints = []; endAt = 0; playing = true; paused = false; $('pau').textContent = 'Pause'; acc = 0; Object.assign(view, { tyaw: 0, tpitch: -.1, tlean: 0 }); document.body.classList.remove('idle'); $('start').classList.remove('on'); $('end').classList.remove('on');
+function begin(mode, sd, replay) { seed = sd || Math.floor(1000 + Math.random() * 9000); sim = createSim(seed, mode); hist = []; callN = logN = 0; hints = []; endAt = 0; playing = true; paused = false; $('pau').textContent = 'Pause'; acc = 0; Object.assign(view, { tyaw: 0, tpitch: -.067, tlean: 0 }); wakeHUD(); document.body.classList.remove('idle'); $('start').classList.remove('on'); $('end').classList.remove('on');
   if (replay) { for (const [n, id, v] of replay.h) { while (stepN() < n && !sim.over) sim.step(DT); hist.push([n, id, v]); sim.act(id, v); } while (stepN() < replay.n && !sim.over) sim.step(DT); sim.ev.length = 0; callN = sim.calls.length; logN = sim.log.length; pause(true); }
   else caption('Dot', 'She is yours. 300 megawatts, everything steady.', 6); }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { audio.start(); begin(b.dataset.go); });
@@ -85,7 +97,17 @@ function finish() { playing = false; openBookOff(); const g = grade(sim), [t, d,
 function openBookOff() { book.on = false; $('book').classList.remove('on'); document.body.classList.remove('reading'); $('man').textContent = 'Manual'; }
 
 // ---------- frame ----------
-function size() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 68 : 55; cam.updateProjectionMatrix(); if (book.on) show(book.p); } addEventListener('resize', size); size();
+function size() {
+  const w = innerWidth, h = innerHeight;
+  // Supersample fine marks on standard desktop displays. Limit the extra
+  // work at large resolutions and leave touch devices at their native scale.
+  const extra = Math.min(1.5, Math.sqrt(3200000 / (w*h)));
+  const ratio = touch ? Math.min(devicePixelRatio,1.5) : Math.min(2,Math.max(devicePixelRatio,extra));
+  renderer.setDrawingBufferSize(w,h,ratio);
+  cam.aspect = w / h; cam.fov = w < h ? 68 : 55; cam.updateProjectionMatrix();
+  if (book.on) show(book.p);
+}
+addEventListener('resize', size); size();
 const SH = { bang: 1, trip: .5, breaker: .4, boom: 2.4, district: .15, whoof: .5 };
 function pump() { for (const e of sim.ev) { audio.play(e); if (SH[e]) view.shake = Math.max(view.shake, SH[e]); if (e === 'bang') B.st.flash = 1; } sim.ev.length = 0;
   while (callN < sim.calls.length) { const c = sim.calls[callN++]; caption(c.who, c.msg, 8); }
@@ -96,11 +118,11 @@ export function frame(dt) { now += dt;
   else if (!playing && !sim.over) { sim.step(dt); sim.ev.length = 0; if (sim.t > SHIFT - 5) sim = createSim(1, 'quiet'); }
   if (playing && sim.over && endAt && now > endAt) { endAt = 0; finish(); }
   const k = dt * (1.5 - view.lean * .5); if (!book.on) { if (key.a || key.arrowleft) view.tyaw -= k; if (key.d || key.arrowright) view.tyaw += k; if (key.arrowup) view.tpitch += k * .6; if (key.arrowdown) view.tpitch -= k * .6; if (key.w) view.tlean += dt * 2.2; if (key.s) view.tlean -= dt * 2.2; }
-  view.tyaw = clamp(view.tyaw, -YMAX, YMAX); view.tpitch = clamp(view.tpitch, -.85, .42); view.tlean = clamp(view.tlean, 0, 1); if (!playing && !sim.over) { view.tyaw = Math.sin(now * .07) * .35 - .3; view.tlean = .12; }
+  view.tyaw = clamp(view.tyaw, -YMAX, YMAX); view.tpitch = clamp(view.tpitch, -.85, .42); view.tlean = clamp(view.tlean, 0, 1); if (!playing && !sim.over) { view.tyaw = (calm ? 0 : Math.sin(now * .07) * .12) - .34; view.tlean = .15; view.tpitch = .023; }
   const m = 1 - Math.exp(-dt * 9); view.yaw += (view.tyaw - view.yaw) * m; view.pitch += (view.tpitch - view.pitch) * m; view.lean += (view.tlean - view.lean) * m; view.shake *= Math.exp(-dt * 2.6);
   const q = calm ? 0 : view.shake * .02 + Math.max(0, sim.vib - 4) * .0006, sx = (Math.random() - .5) * q, sy = (Math.random() - .5) * q, l = view.lean * 1.52;
-  cam.position.set(Math.sin(view.yaw) * l + sx, 1.56 - view.lean * .06 + sy, -Math.cos(view.yaw) * l); cam.rotation.set(view.pitch - view.lean * .25 + sy, -view.yaw + sx, 0, 'YXZ');
-  B.update(sim, dt, now); audio.frame(sim, now, book.on); if (paused || !playing && !sim.over) audio.hush();
+  cam.position.set(Math.sin(view.yaw) * l + sx, 1.613 - view.lean * .112 + sy, -Math.cos(view.yaw) * l); cam.rotation.set(view.pitch - view.lean * .25 + sy, -view.yaw + sx, 0, 'YXZ');
+  B.update(sim, dt, now, calm); audio.frame(sim, now, book.on); if (paused || !playing && !sim.over) audio.hush();
   // hover label and side glow
   if (playing && !drag && !touch && !book.on) { const id = pickAt(px, py); if (id !== hover) { hover = id; cv.style.cursor = id ? 'pointer' : 'grab'; tipHold = 0; } if (id && now > tipHold) tipAt(id); } if ((!hover && !drag && now > tipHold) || (touch && !drag && now > tipHold) || book.on) $('tip').style.opacity = 0;
   if (playing) { const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect); let L = 0, R = 0; for (const id in B.tiles) if (sim.al[id].st === 1) { const d = yawOf(B.tiles[id].sec) - view.yaw, lv = B.tiles[id].red ? 2 : 1; if (d < -half * .92) L = Math.max(L, lv); if (d > half * .92) R = Math.max(R, lv); } const pulse = .45 + .4 * Math.sin(now * 8); for (const [e, v] of [['eL', L], ['eR', R]]) { $(e).style.opacity = v ? pulse : 0; $(e).classList.toggle('red', v === 2); }
