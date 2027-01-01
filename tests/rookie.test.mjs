@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSim, DT, SHIFT } from '../src/sim.js';
 import { instruction } from '../src/rookie.js';
+import { calls } from '../src/calls.js';
 import { ALL, DESK } from '../src/layout.js';
 
 function advance(s, seconds) {
@@ -13,7 +14,9 @@ test('Rookie has a 20 minute shift and its own fault schedule', () => {
   assert.equal(SHIFT / trainee.pace, 1200);
   assert.equal(trainee.plan[0].f, 'cwFoul');
   assert.equal(instruction(trainee, false).id, 'test');
+  assert.equal(instruction(trainee, false).call, 'test');
   assert.equal(instruction(trainee, true).id, null);
+  assert.equal(instruction(trainee, true).call, 'tested');
   for (const mode of ['practice','night']) assert.equal(SHIFT / createSim(1, mode).pace, 600);
   assert.deepEqual(createSim(35, 'night').plan, createSim(35).plan);
   assert.equal(createSim(1, 'practice').plan[0].t, 45);
@@ -24,15 +27,18 @@ test('a Rookie flush takes about four real seconds, even at half speed', () => {
   advance(s, 12.2);
   const pump = instruction(s).id;
   assert.match(pump, /^cw[AB]$/);
+  assert.equal(instruction(s).call, pump + 'Stop');
   s.act(pump);
   const flush = 'flush' + pump.at(-1);
   assert.equal(instruction(s).id, flush);
+  assert.equal(instruction(s).call, flush);
   s.act(flush, true);
   advance(s, 1.5);
   assert.equal(instruction(s).id, flush);
   advance(s, .5);
   s.act(flush, false);
   assert.equal(instruction(s).id, pump);
+  assert.equal(instruction(s).call, pump);
   s.act(pump);
   assert.equal(instruction(s).id, null);
 });
@@ -57,6 +63,7 @@ test('following the radio covers both pump failures and finishes without losing 
     let previous, nextAction;
     while (!s.over) {
       const cue = instruction(s);
+      assert.ok(Object.hasOwn(calls, cue.call), 'Missing radio recording for ' + cue.text);
       if (cue.text !== previous) {
         previous = cue.text;
         nextAction = s.t + 2;  // four real seconds to read and react
@@ -80,4 +87,29 @@ test('following the radio covers both pump failures and finishes without losing 
     assert.equal(s.m.fpC.on, false);
   }
   assert.equal(lost.size, 2);
+});
+
+test('Dot calls the right lever and number for every Rookie load setting', () => {
+  for (const target of [65, 70, 75, 80, 85]) {
+    const s = createSim(1, 'rookie');
+    s.orderTo = target * 4;
+    for (const id of ['air', 'fuel', 'throttle']) s.c[id] = .6;
+    for (const id of ['air', 'fuel', 'throttle']) {
+      const cue = instruction(s);
+      assert.equal(cue.call, id + target);
+      assert.ok(Object.hasOwn(calls, cue.call));
+      s.c[id] = target / 100;
+    }
+  }
+});
+
+test('radio recordings have distinct, non-overlapping playback ranges', () => {
+  for (const id of ['handover', 'ep1', 'ep2', 'ep3', 'ep6', 'ep7', 'ep10']) {
+    assert.ok(Object.hasOwn(calls, id));
+  }
+  let end = 0;
+  for (const [id, [start, length]] of Object.entries(calls).sort((a,b) => a[1][0] - b[1][0])) {
+    assert.ok(start >= end && length > 0, id);
+    end = start + length;
+  }
 });

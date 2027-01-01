@@ -11,7 +11,9 @@
 {"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
   "./src/sim.js":"./src/sim.js?v=2",
-  "./src/audio.js":"./src/audio.js?v=2"
+  "./src/audio.js":"./src/audio.js?v=3",
+  "./src/radio.js":"./src/radio.js?v=3",
+  "./src/rookie.js":"./src/rookie.js?v=3"
 }}
 </script>
 <style>
@@ -46,8 +48,12 @@ body.immersive:not(.reading) #hud:not(:hover):not(:has(:focus-visible)){opacity:
 #radio{position:fixed;top:12px;left:50%;transform:translateX(-50%);width:min(514px,96vw);display:flex;gap:15px;align-items:center;justify-content:space-between;background:linear-gradient(#242a27f7,#101514fa);box-shadow:inset 0 0 0 3px #ffffff0d,0 4px 15px #0009;border:1px solid #85795e;border-radius:6px;padding:10px 12px 11px 15px;font:500 19px/1.16 'Barlow Condensed',sans-serif}
 #radio[hidden],#target[hidden],body.reading #radio,body.reading #target,body.idle #radio,body.idle #target{display:none}
 .channel{display:flex;align-items:center;gap:12px;color:#ccc8b9;font-size:14px;text-transform:uppercase;letter-spacing:.09em;font-weight:600;margin-bottom:5px}
-.channel span:first-child{color:#ffda8f}
-.channel span:first-child::before{content:"";display:inline-block;background:#a8f993;box-shadow:0 0 7px #87f370b8;width:7px;height:7px;border-radius:50%;margin:0 7px 2px 0}
+#repeat{display:flex;gap:6px;align-items:center;min-height:24px;white-space:nowrap;padding:0 4px;margin:-4px 0 -4px -4px;font:inherit;text-transform:inherit;letter-spacing:inherit;color:#ffda8f;background:transparent;border:0;box-shadow:none}
+#repeat::before{content:"";background:#667360;width:7px;height:7px;border-radius:50%}
+#radio.receiving #repeat::before{background:#a8f993;box-shadow:0 0 7px #87f370b8}
+#repeat:hover:enabled{background:#ffe5b21c;color:#ffedcc}
+#repeat:disabled{cursor:default;opacity:.7}
+#repeat svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #find{flex:none;min-width:94px;background:#efc379;color:#20190e;border-color:#ffe5b2;text-shadow:none;padding:0 10px}
 #find:hover{background:#ffdb9e}
 #find:focus-visible{outline-color:#fff}
@@ -70,7 +76,7 @@ body.idle #hud,body.idle #tip,body.idle .edge{display:none}
 <div class="edge" id="eL"></div><div class="edge" id="eR"></div>
 <div id="target" hidden aria-hidden="true"></div>
 <aside id="radio" hidden aria-label="Rookie radio">
-  <div><div class="channel"><span>Dot &nbsp; / &nbsp; Radio</span><span>Rookie &nbsp; · &nbsp; ½ speed</span></div>
+  <div><div class="channel"><button type="button" id="repeat" aria-label="Replay Dot’s radio call" title="Replay Dot’s radio call">Dot / Radio<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2v5h5M2.4 6A6 6 0 1 1 3 11"/></svg></button><span>Rookie &nbsp; · &nbsp; ½ speed</span></div>
   <div id="cue" role="status"></div></div>
   <button id="find" type="button" title="Look directly at the highlighted control"></button>
 </aside>
@@ -160,6 +166,6 @@ dl.k{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:0;font:500 
 </div></div>
 <div class="sheet" id="end"><div class="clip"><div class="stock"></div><h1 id="et"></h1><p id="es"></p><div class="big" id="en"></div><p style="margin-bottom:6px"><b>Incident report</b></p><div id="logs" tabindex="0"></div><div class="row"><button class="go" id="again">Same night again</button><button id="fresh" style="min-height:52px">New night</button><button id="choose" style="min-height:52px">Change mode</button></div></div></div>
 <div id="load">Warming up the board</div>
-<script type="module" src="src/main.js?v=2"></script>
+<script type="module" src="src/main.js?v=3"></script>
 </body>
 </html>

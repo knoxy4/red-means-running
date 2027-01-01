@@ -109,20 +109,23 @@ function releaseControls() {
   pts.clear();
   for (const k in key) key[k] = 0;
 }
-$('lean').onclick = () => { view.tlean = view.tlean > .5 ? 0 : 1; }; let mute = false; $('snd').onclick = () => { mute = !mute; audio.mute(mute); if (mute) radio.stop(); $('snd').textContent = mute ? 'Sound off' : 'Sound on'; }; $('pau').onclick = () => pause(!paused);
+$('lean').onclick = () => { view.tlean = view.tlean > .5 ? 0 : 1; }; let mute = false; $('snd').onclick = () => { mute = !mute; audio.mute(mute); $('snd').textContent = mute ? 'Sound off' : 'Sound on'; }; $('pau').onclick = () => pause(!paused);
 function pause(v) {
   if (v && sim.mode === 'rookie') { releaseControls(); radio.reset(); }
   paused = v;
   if (readingPause()) $('shut').textContent = v ? 'Close' : 'Resume shift';
   $('pau').textContent = v ? 'Resume' : 'Pause';
-  if (v) { audio.hush(); caption('Paused', 'The plant is stopped too.', 1e9); }
+  if (v) { audio.stopVoice(); audio.hush(); caption('Paused', 'The plant is stopped too.', 1e9); }
   else { capT = 0; $('cap').classList.remove('on'); }
 }
 let capT = 0; function caption(who, msg, sec = 7) { const c = $('cap'); c.replaceChildren(Object.assign(document.createElement('b'), { textContent: who + '  ' }), msg); c.classList.add('on'); capT = now + sec; }
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !sim.over) pause(true); });
 
 // ---------- shift ----------
-const HINT = { strainer: 'EP-7, Vacuum tab', cooler: 'EP-6, Turbine tab', fan: 'EP-3, Fire tab', 'feed pump': 'EP-2, Feed tab', level: 'EP-10, Feed tab', transformer: 'EP-1, Power tab' };
+const HINT = {
+  strainer: [7, 'Vacuum'], cooler: [6, 'Turbine'], fan: [3, 'Fire'],
+  'feed pump': [2, 'Feed'], level: [10, 'Feed'], transformer: [1, 'Power']
+};
 const modeName = { night: 'Veteran', practice: 'Practice', rookie: 'Rookie' };
 function begin(mode, sd, replay) {
   releaseControls();
@@ -134,7 +137,11 @@ function begin(mode, sd, replay) {
   B.st.test = 0;
   seed = sd || Math.floor(1000 + Math.random() * 9000); sim = createSim(seed, mode); hist = []; callN = logN = 0; hints = []; endAt = 0; playing = true; paused = false; $('pau').textContent = 'Pause'; acc = 0; Object.assign(view, { tyaw: 0, tpitch: -.067, tlean: 0 }); wakeHUD(); document.body.classList.remove('idle'); $('start').classList.remove('on'); $('end').classList.remove('on');
   if (replay) { for (const [n, id, v] of replay.h) { while (stepN() < n && !sim.over) sim.step(DT); hist.push([n, id, v]); sim.act(id, v); } while (stepN() < replay.n && !sim.over) sim.step(DT); sim.ev.length = 0; callN = sim.calls.length; logN = sim.log.length; pause(true); }
-  else if (mode !== 'rookie') caption('Dot', 'She is yours. 300 megawatts, everything steady.', 6); }
+  else if (mode !== 'rookie') {
+    caption('Dot', 'Unit 3, Dot here. She’s yours. 300 megawatts, everything steady.', 6);
+    audio.say('handover');
+  }
+}
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { audio.start(); begin(b.dataset.go); });
 $('again').onclick = () => begin(sim.mode, seed); $('fresh').onclick = () => begin(sim.mode);
 $('choose').onclick = () => {
@@ -163,14 +170,28 @@ addEventListener('resize', size); size();
 const SH = { bang: 1, trip: .5, breaker: .4, boom: 2.4, district: .15, whoof: .5 };
 function pump() { for (const e of sim.ev) { audio.play(e); if (SH[e]) view.shake = Math.max(view.shake, SH[e]); if (e === 'bang') B.st.flash = 1; } sim.ev.length = 0;
   while (callN < sim.calls.length) { const c = sim.calls[callN++]; caption(c.who, c.msg, 8); }
-  while (logN < sim.log.length) { const l = sim.log[logN++]; if (sim.mode === 'practice' && l.k === 'fault') { const h = Object.keys(HINT).find(k => l.msg.toLowerCase().includes(k)); if (h) hints.push({ t: sim.t + 9, m: `${l.msg}. Manual, ${HINT[h]}.` }); } }
-  while (hints.length && sim.t >= hints[0].t) caption('Dot', hints.shift().m, 14); }
+  while (logN < sim.log.length) {
+    const l = sim.log[logN++];
+    if (sim.mode !== 'practice' || l.k !== 'fault') continue;
+    const h = Object.keys(HINT).find(k => l.msg.toLowerCase().includes(k));
+    if (h) {
+      const [ep, tab] = HINT[h];
+      hints.push({ t: sim.t + 9, call: 'ep' + ep, m: `${l.msg}. Manual, EP-${ep}, ${tab} tab.` });
+    }
+  }
+  while (hints.length && sim.t >= hints[0].t) {
+    const hint = hints.shift();
+    caption('Dot', hint.m, 14);
+    audio.say(hint.call);
+  }
+}
 export function frame(dt) { now += dt;
   if (playing && !paused && !readingPause() && !sim.over) { acc = Math.min(acc + dt * sim.pace, .5); while (acc >= DT) { acc -= DT; sim.step(DT); } pump(); }
   else if (!playing && !sim.over) { sim.step(dt); sim.ev.length = 0; if (sim.t > SHIFT - 5) sim = createSim(1, 'quiet'); }
   // A guarded trip or bad relight can end the shift between simulation steps.
   if (playing && sim.over && !endAt) {
     pump();
+    audio.stopVoice();
     endAt = now + (sim.over === 'relief' ? 1.2 : 3.2);
   }
   if (playing && sim.over && endAt && now > endAt) { endAt = 0; finish(); }

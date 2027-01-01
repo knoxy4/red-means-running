@@ -1,12 +1,15 @@
-// All sound is synthesised. Nothing plays until start() runs from a click.
+import { makeDot } from './dot.js';
+
+// Dot and the synthesised plant share a master gain. Nothing plays until start().
 export function makeAudio() {
-  let ac, out, n = {}, muted = false; const A = {};
+  let ac, out, master, n = {}, muted = false; const A = {};
+  const dot = makeDot();
   const noise = (sec = 2) => { const b = ac.createBuffer(1, ac.sampleRate * sec, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; l = (l + .03 * w) / 1.03; d[i] = w * .5 + l * 4; } return b; };
   const gain = (v, to = out) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; };
   const osc = (type, f, to) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.connect(to); o.start(); return o; };
   const filt = (type, f, q, to) => { const x = ac.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; x.connect(to); return x; };
   const loop = to => { const s = ac.createBufferSource(); s.buffer = A.nz; s.loop = true; s.connect(to); s.start(); return s; };
-  A.start = () => { if (ac) { ac.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; ac = new C(); const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination); out = ac.createGain(); out.gain.value = .8; out.connect(comp); A.nz = noise();
+  A.start = () => { if (ac) { ac.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; ac = new C(); const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination); master = gain(.8, comp); out = gain(1, master); A.nz = noise();
     n.hum = gain(0); const hf = filt('lowpass', 420, .5, n.hum); osc('sawtooth', 120, hf); osc('square', 60, gain(.3, hf));
     n.tur = gain(0); n.t1 = osc('sine', 60, n.tur); n.t2 = osc('triangle', 180, gain(.35, n.tur)); n.t3 = osc('sine', 480, gain(.12, n.tur));
     n.fire = gain(0); loop(filt('lowpass', 150, .7, n.fire)); n.rel = gain(0); loop(filt('highpass', 1900, .6, n.rel)); n.air = gain(0); loop(filt('bandpass', 620, .8, n.air));
@@ -24,10 +27,16 @@ export function makeAudio() {
     district: () => { tone('sine', 110, 30, 1.4, .4); burst('lowpass', 700, 60, .6, .7); }, boom: () => { burst('lowpass', 6000, 40, 3.4, 3); tone('sine', 60, 18, 3, 1); }, quiet: () => tone('sine', 220, 110, 2, .1),
     page: () => burst('bandpass', 3200, 1200, .16, .35, .7) };
   A.play = k => { if (ac && !muted && E[k]) E[k](); };
+  A.say = id => { if (ac && !muted) dot.say(id, master, () => A.play('radio')); };
+  A.stopVoice = dot.stop;
+  A.speaking = () => dot.speaking;
   A.frame = (s, now, dim) => { if (!ac) return; const t = ac.currentTime, set = (g, v) => g.gain.setTargetAtTime(v, t, .08), k = dim ? .55 : 1;
-    set(out, muted ? 0 : .8); set(n.hum, s.busB ? .016 : 0); const f = Math.max(8, s.rpm / 60); n.t1.frequency.setTargetAtTime(f, t, .1); n.t2.frequency.setTargetAtTime(f * 3, t, .1); n.t3.frequency.setTargetAtTime(f * 8, t, .1); set(n.tur, s.rpm > 60 ? (.05 + Math.max(0, s.vib - 3) * .012) * k : 0);
+    // Pull machinery and alarms back just enough to hear the numbers.
+    set(master, muted ? 0 : .8); set(out, dot.speaking ? .45 : 1);
+    set(n.hum, s.busB ? .016 : 0); const f = Math.max(8, s.rpm / 60); n.t1.frequency.setTargetAtTime(f, t, .1); n.t2.frequency.setTargetAtTime(f * 3, t, .1); n.t3.frequency.setTargetAtTime(f * 8, t, .1); set(n.tur, s.rpm > 60 ? (.05 + Math.max(0, s.vib - 3) * .012) * k : 0);
     set(n.fire, s.flame ? .22 * s.Q * k : 0); set(n.rel, s.reliefReal ? .2 * k : 0); set(n.air, s.air * .03 * k);
     const red = Object.keys(s.al).some(q => s.al[q].st === 1 && 'BTG'.includes(q[0]) && ['T4', 'T6', 'B4', 'B8', 'T1'].includes(q)) || s.al.F7.st === 1 || s.al.F8.st === 1; const pulse = red ? (now * 5) % 1 < .6 : (now * 2) % 1 < .45; n.h1.frequency.value = red ? 622 : 392; n.h2.frequency.value = red ? 740 : 494; set(n.horn, s.horn && !s.over && pulse ? (red ? .062 : .045) * k : 0); };
-  A.mute = v => { muted = v; }; A.hush = () => { if (ac) for (const k of ['hum', 'tur', 'fire', 'rel', 'air', 'horn']) n[k].gain.setTargetAtTime(0, ac.currentTime, .3); };
+  A.mute = v => { muted = v; if (v) dot.stop(); };
+  A.hush = () => { if (ac) for (const k of ['hum', 'tur', 'fire', 'rel', 'air', 'horn']) n[k].gain.setTargetAtTime(0, ac.currentTime, .3); };
   return A;
 }

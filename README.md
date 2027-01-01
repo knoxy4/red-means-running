@@ -87,7 +87,7 @@ Every procedure in the binder is run against the simulation by `npm test`, **inc
 | **Veteran** | 10 min | The original night with overlapping failures. The clock keeps running while you read. Your previous best score counts here. |
 | **Practice** | 10 min | Rehearse a sequence of faults at full speed with hints about which manual page to read. |
 
-Start with **Rookie**. Press **Find** to face the control Dot has highlighted in gold. You still operate it yourself. Radio calls are captioned, with spoken directions when sound is on and the browser has a local English voice.
+Start with **Rookie**. Press **Find** to face the control Dot has highlighted in gold. You still operate it yourself. Tap **Dot / Radio** to hear the current call again. Dot’s recorded voice comes through a 1970s two-way radio, with a switch click, a little hiss and a short burst of static when she signs off. Captions work with sound off. She also hands over the shift in Veteran and calls out manual pages in Practice.
 
 ### Run it yourself
 
@@ -183,7 +183,8 @@ The bots read the plant's numbers directly, and they never misread a dial or pan
 | [`assets/`](assets/) | Generated textures for the skyline, enamel, service wall and desk materials |
 | [`src/rookie.js`](src/rookie.js) | Picks Dot’s next instruction from live readings and control positions |
 | [`src/radio.js`](src/radio.js) | Displays and voices instructions and points to the matching control |
-| [`src/audio.js`](src/audio.js) | Synthesizes plant sounds and radio cues |
+| [`src/audio.js`](src/audio.js) | Synthesizes plant sounds and lowers them during radio calls |
+| [`src/dot.js`](src/dot.js) and [`src/calls.js`](src/calls.js) | Play the 77 recorded calls in [`assets/dot.mp3`](assets/dot.mp3). Dot’s voice and radio effects were generated with Sound and mixed for the game. |
 | [`src/manual.js`](src/manual.js) | The binder, typed and pencilled |
 | [`src/main.js`](src/main.js) | Camera, controls, and the start and end sheets |
 | [`tests/manual.test.mjs`](tests/manual.test.mjs) | Runs every emergency procedure against the plant: `npm test` |

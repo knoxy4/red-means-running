@@ -13,29 +13,12 @@ export function makeRadio(board, cam, view, audio) {
   const bar = $('radio'), cue = $('cue'), find = $('find'), ring = $('target');
   const xyz = new THREE.Vector3();
   const buttons = [...$('st').children];
-  let current, tested, hit, index, spoken, pending;
-  const synth = window.speechSynthesis;
-  function stop() {
-    clearTimeout(pending);
-    if (spoken) synth.cancel();
-    spoken = null;
-  }
-  function announce(text) {
-    stop();
-    audio.play('radio');
-    // Keep all calls on the device. Captions also work without a local voice.
-    if (!synth || !window.SpeechSynthesisUtterance) return;
-    pending = setTimeout(() => {
-      const voice = synth.getVoices().find(v => v.localService && /^en[-_]/i.test(v.lang));
-      if (!voice) return;
-      spoken = new SpeechSynthesisUtterance(text.replace(' MW', ' megawatts').replace('circ ', 'circulation '));
-      spoken.voice = voice;
-      spoken.rate = 1.04;
-      synth.speak(spoken);
-    }, 210);
-  }
+  let current, tested, hit, index;
+  const repeat = $('repeat');
+  repeat.onclick = () => { if (current) audio.say(current.call); };
   function reset() {
-    stop();
+    audio.stopVoice();
+    bar.classList.remove('receiving');
     current = hit = index = null;
     bar.hidden = ring.hidden = true;
     for (const b of buttons) b.classList.remove('guided');
@@ -75,17 +58,20 @@ export function makeRadio(board, cam, view, audio) {
     ring.style.transform = 'translate(' + Math.round(x-size/2) + 'px,' + Math.round(y-size/2) + 'px)';
   }
   return {
-    reset, stop,
+    reset,
     begin() { reset(); tested = false; },
     lampTest() { tested = true; },
     update(s, muted, dragging) {
       // Let a lever land before moving the prompt to the next instrument.
       const next = dragging && current?.id === dragging ? current : instruction(s, tested);
-      if (bar.hidden || current?.text !== next.text) {
-        bar.hidden = false;
-        if (!muted && (next.id || current?.id)) announce(next.text);
-        else stop();
+      if (current?.call !== next.call) {
+        // Keep the channel quiet when returning to an already steady board.
+        if (next.call !== 'clear' || current?.id) audio.say(next.call);
+        else audio.stopVoice();
       }
+      if (bar.hidden) bar.hidden = false;
+      bar.classList.toggle('receiving', audio.speaking());
+      if (repeat.disabled !== muted) repeat.disabled = muted;
       current = next;
       const reading = next.target == null ? '' : '  Now ' + Math.round(s.c[next.id]*100) + '%.';
       const text = next.text + reading;
