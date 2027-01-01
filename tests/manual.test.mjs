@@ -1,0 +1,33 @@
+// Runs every emergency procedure in the binder against the plant, including the three typed steps that are wrong on purpose.
+// If the sim is retuned and a page stops being true, this fails.
+import { createSim, DT, MOTORS } from '../src/sim.js';
+const mk=()=>createSim(5,'quiet'), go=(s,t)=>{for(let i=0;i<t/DT&&!s.over;i++)s.step(DT)};
+const kill=(s,k,lock)=>{s.m[k].on=false;s.m[k].dead=true;s.m[k].lock=lock};
+let fails=0,ran=0; const ok=(n,c,x='')=>{ran++;if(!c)fails++;console.log(c?'ok  ':'FAIL',n,x)}; const r=(x,d=2)=>+x.toFixed(d);
+const load=(s,v)=>{s.act('fuel',v);go(s,1.5);s.act('air',v);go(s,1.5);s.act('throttle',v)};
+let s;
+s=mk(); s.xfmrA=false; go(s,8); s.act('lubeX'); go(s,2); s.act('air',1); go(s,1.5); s.act('fuel',.5); go(s,1.5); s.act('throttle',.5); go(s,1.5); s.act('dg'); let w=0; while(s.dgRpm<=850){go(s,.5);w+=.5} ok('EP-1 diesel closes',s.act('dgBrk'),`after ${w}s`); go(s,2); const typed=['lubeM','fpA','fanA']; for(const k of typed){s.act(k);go(s,2)} go(s,3);
+ok('EP-1 restart order holds on diesel',s.c.dgBrk&&typed.every(k=>s.m[k].on),`load ${s.loadDG}`); s.act('air',.5); go(s,40); ok('EP-1 stable at 50',!s.over&&Math.abs(s.L)<8&&s.vac>.8,`level ${r(s.L)} vac ${r(s.vac*28.5,1)} P ${r(s.P*2400,0)} o2 ${r(s.o2)}`); s.xfmrA=true; ok('EP-1 feed A recloses',s.act('brkA')); go(s,2); s.act('cwA'); go(s,3); s.act('dg'); s.act('lubeX'); go(s,5); ok('EP-1 back to normal',s.busA&&s.m.cwA.on&&!s.c.dgBrk&&s.m.fpA.on);
+s=mk(); s.xfmrA=false; go(s,3); s.act('lubeX'); s.act('fuel',.4); s.act('dg'); go(s,9); s.act('dgBrk'); s.act('lubeM'); go(s,2); s.act('fanA'); go(s,2); s.act('fpA'); go(s,3); ok('EP-1 pencil: fan before feed pump trips diesel',!s.c.dgBrk);
+s=mk(); s.act('brkB'); go(s,7); s.act('brkB'); go(s,2); for(const k of ['fpB','fanB','cwB','eject']){s.act(k);go(s,2)} go(s,3); ok('EP-1 bus B restart',s.busB&&['fpB','fanB','cwB','eject'].every(k=>s.m[k].on)&&!s.over);
+s=mk(); kill(s,'fpA',170); go(s,10); load(s,.6); go(s,90); ok('EP-2 60 holds the drum on one pump',!s.over&&Math.abs(s.L)<8,`level ${r(s.L)} valve ${r(s.c.feedV)} MW ${r(s.mw,0)}`);
+s=mk(); kill(s,'fpA',170); go(s,5); s.act('fpC'); go(s,2); ok('EP-2 typed step trips bus A',!s.busA);
+s=mk(); kill(s,'fpA',170); go(s,5); s.act('cwA'); go(s,1); s.act('fpC'); go(s,2); s.act('cwA'); go(s,20); ok('EP-2 lost A, pencil works',s.busA&&s.m.fpC.on&&s.m.cwA.on,`bus A ${r(s.loadA,0)} level ${r(s.L)}`);
+s=mk(); kill(s,'fpB',170); go(s,5); s.act('tie'); go(s,1); s.act('fpC'); go(s,4); ok('EP-2 lost B, tie works',s.busA&&s.busB&&s.m.fpC.on); const u=s; { const q=mk(); kill(q,'fpB',170); go(q,5); q.act('tie'); q.act('fpC'); go(q,5); q.xfmrA=false; go(q,3); ok('EP-2 tie is a loan: transformer loss kills both',!q.busA&&!q.busB); } u.act('cwA'); go(u,1); u.act('tie'); go(u,4); ok('EP-2 tie opens after circ A stopped',u.busA&&u.busB,`bus A ${r(u.loadA,0)}`);
+s=mk(); kill(s,'fanA',14); let t=0; while(!s.over){go(s,1);t++} ok('EP-3 untouched fan trip explodes',s.over==='boom',`at ${t}s`);
+s=mk(); kill(s,'fanA',14); go(s,9); s.act('air',1); go(s,2); s.act('fuel',.5); go(s,2); s.act('throttle',.5); go(s,6); ok('EP-3 procedure holds',!s.over&&s.o2>2.5&&s.pool<.05,`o2 ${r(s.o2)}`); ok('EP-3 fan restarts',s.act('fanA'));
+s=mk(); s.flame=false; go(s,8); const lit=s.al.B8.on; s.act('fuel',0); go(s,1); s.act('throttle',.15); s.act('air',1); let z=0; while(s.al.B8.on){go(s,.5);z+=.5} go(s,3); s.act('air',.5); s.act('fuel',.15); go(s,1); s.act('ign'); go(s,2); ok('EP-4 relight',s.flame&&!s.over,`B8 lit ${lit}, purge ${z}s, P ${r(s.P*2400,0)}`);
+s=mk(); s.flame=false; go(s,8); s.act('ign'); ok('EP-4 igniter with B8 lit explodes',s.over==='boom');
+s=mk(); s.f.relief=1; go(s,15); ok('EP-5 lamp lies, pipe tells',!s.reliefCmd&&!s.al.B7.on&&s.tail>350,`tail ${r(s.tail,0)} P ${r(s.P*2400,0)}`); s.act('block'); go(s,90); ok('EP-5 block fixes it',s.P>.95&&s.tail<240,`P ${r(s.P*2400,0)} tail ${r(s.tail,0)}`);
+s=mk(); s.m.lubeM.on=false; t=0; while(!s.over&&t<90){go(s,.5);t+=.5} ok('EP-6 no oil wipes bearings',s.over==='bearing',`at ${t}s`); 
+s=mk(); s.f.cool=1; go(s,60); const hot=s.tb; s.act('cooler',.9); go(s,70); ok('EP-6 cooler recovers',s.tb<190,`${r(hot,0)} then ${r(s.tb,0)}`); s=mk(); s.act('cooler',1); go(s,90); ok('EP-6 overcooled shakes',s.vib>4.5,`tb ${r(s.tb,0)} vib ${r(s.vib)}`);
+s=mk(); s.f.foulA=1; go(s,25); ok('EP-7 low gauge is the fouled one',s.cwfA<.5&&s.cwfB>.9&&s.al.G5.on); s.act('cwA'); go(s,1); s.act('flushA',true); go(s,4); s.act('flushA',false); s.act('cwA'); go(s,40); ok('EP-7 flush works',s.foulA===0&&s.vac>.95);
+for(const v of [.525,.75,.85,.9]){s=mk(); s.act('cwA'); load(s,v); go(s,150); console.log('     one circ pump at',v*100,'gives',r(s.mw,0),'MW, vacuum',r(s.vac*28.5,1),s.latched?'holds':'TRIPS')}
+const sync=s=>{let n=0; s.act('throttle',.155); while(!s.c.genBk&&n<900){go(s,.1);n++; const d=Math.atan2(Math.sin(s.phase),Math.cos(s.phase)); if(Math.abs(s.rpm-3600)<30&&d<0&&d>-.3&&s.genLock<=0)s.act('genBk')} return n/10};
+s=mk(); s.act('ttrip'); go(s,6); s.act('fuel',.15); go(s,1.5); s.act('air',.25); go(s,1.5); ok('EP-8 will not latch throttle open',!s.act('latch')); s.act('throttle',0); go(s,1.5); ok('EP-8 latches at zero',s.act('latch')); t=sync(s); ok('EP-8 and EP-9 back on the line',s.c.genBk&&!s.over,`sync took ${t}s, P ${r(s.P*2400,0)}`); load(s,.75); go(s,60); ok('back to 300',Math.abs(s.mw-300)<25&&!s.over,`MW ${r(s.mw,0)} P ${r(s.P*2400,0)} level ${r(s.L)}`);
+s=mk(); s.c.genBk=false; t=0; while(s.latched){go(s,.1);t+=.1} ok('EP-9 runaway time',t>2&&t<4,`${r(t,1)}s`); s=mk(); s.c.genBk=false; go(s,1.8); s.act('throttle',.15); go(s,10); ok('EP-9 catching it keeps the turbine',s.latched,`rpm ${r(s.rpm,0)}`);
+for(const to of [2.6,-2.6]){s=mk(); s.f.stuck={v:0,to}; t=0; while(!s.over&&t<300){go(s,1);t++} const d=s.over; const q=mk(); q.f.stuck={v:0,to}; while(!q.al.F6.on&&!q.al.F7.on&&!q.al.F8.on)go(q,1); const at=q.t; q.act('lvlSel'); go(q,60); ok(`EP-10 frozen at ${to}`,!!d&&!q.over&&Math.abs(q.L)<3,`kills by ${d} at ${t}s, first clue ${r(at,0)}s, after fix level ${r(q.L)}`)}
+
+{const play=()=>{const q=createSim(777,'night');const A=[[40,'fuel',.7],[90,'fanA'],[190,'fanA'],[420,'throttle',.68],[700,'cwA'],[760,'cwA']];let n=0;while(n<1500&&!q.over){for(const [k,id,v] of A)if(k===n)q.act(id,v);q.step(DT);n++}return JSON.stringify([q.t,q.P,q.L,q.mw,q.tb,q.log])};ok('same seed and inputs give the same night',play()===play())}
+{const q=createSim(3,'quiet');go(q,600);ok('a quiet night with no faults raises no alarms',q.over==='relief'&&!q.log.some(l=>l.k==='alarm'))}
+console.log(`\n${ran-fails} of ${ran} passed`); process.exit(fails?1:0);

@@ -1,0 +1,12 @@
+{
+  "name": "red-means-running",
+  "version": "0.1.0",
+  "description": "A 3D control room game. One operator, one night, and a manual that is wrong in three places.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node tests/manual.test.mjs",
+    "bots": "node tools/bots.mjs 100"
+  }
+}

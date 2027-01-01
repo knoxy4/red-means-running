@@ -1,0 +1,117 @@
+// Glue: camera, hands, manual, sound cues, start and end sheets. The plant itself lives in sim.js.
+import * as THREE from 'three';
+import { createSim, DT, SHIFT, ENDS, ALARMS, MOTORS, grade, clock } from './sim.js';
+import { SECTIONS, ALL } from './layout.js';
+import { buildBoard, yawOf, STEP } from './board.js';
+import { makeAudio } from './audio.js';
+import { PAGES, TABS } from './manual.js';
+
+const $ = id => document.getElementById(id), touch = matchMedia('(pointer:coarse)').matches, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), NAME = Object.fromEntries(ALL.map(c => [c.id, c]));
+const best = { get() { try { return +localStorage.getItem('rmr.best') || 0; } catch { return 0; } }, set(v) { try { localStorage.setItem('rmr.best', v); } catch {} } };
+
+let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('v'), antialias: true, powerPreference: 'high-performance' }); } catch { $('load').textContent = 'This browser has 3D graphics turned off, so the board cannot be drawn.'; throw new Error('no webgl'); }
+renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.02;
+try { await Promise.race([Promise.all(['600 30px "Barlow Condensed"', '700 30px "Barlow Condensed"', '500 30px "Barlow Condensed"', '700 30px Caveat'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 3500))]); } catch {}
+const B = buildBoard(renderer, touch ? 680 : 1040), cam = new THREE.PerspectiveCamera(55, 1, .05, 20), audio = makeAudio();
+
+let sim = createSim(1, 'quiet'), hist = [], playing = false, paused = false, acc = 0, now = 0, last = 0, seed = 0, callN = 0, logN = 0, hints = [], endAt = 0;
+const view = { yaw: 0, pitch: -.1, lean: 0, tyaw: 0, tpitch: -.1, tlean: 0, shake: 0 }, key = {};
+const YMAX = yawOf(4) + .12;
+
+// ---------- hands ----------
+const stepN = () => Math.round(sim.t / DT);
+function act(id, v) { if (!playing || paused || sim.over) return false; if (id === 'test') { B.st.test = 2.2; audio.play('click'); press(id); return true; } hist.push([stepN(), id, v]); const ok = sim.act(id, v); if (!ok) { const p = B.parts[id]; if (p) p.kick = -.45; } press(id); return ok; }
+const press = id => { const p = B.parts[id]; if (p && p.b) p.press = 1; };
+const val = id => sim.c[id];
+function use(id) {                                    // a plain click
+  if (id === 'manual') return openBook(true);
+  const p = B.parts[id]; if (p?.type === 'guard') { if (p.open <= 0 || p.v > -.9) { p.open = 5; audio.play('click'); return tipAt(id, 'Cover up. Press again to trip.'); } p.open = 1; act(id); return; }
+  const ok = act(id); tipAt(id, ok ? null : why(id), !ok);
+}
+function why(id) { const m = MOTORS[id]; if (m) return sim.m[id].lock > 0 ? 'Locked out' : sim['bus' + m.bus] ? 'Will not take' : `Bus ${m.bus} is dead`; return 'Will not take'; }
+function state(id) { const c = NAME[id]; if (!c) return { ack: 'Acknowledge', silence: 'Silence horn', reset: 'Reset first-in', test: 'Lamp test', manual: 'Operating manual' }[id] || ''; const n = c.label[0] + c.label.slice(1).toLowerCase().replace(/\b([abc])$/, x => x.toUpperCase()).replace('bus a', 'bus A').replace('bus b', 'bus B');
+  if (c.type === 'lever' || c.type === 'knob') return `${n}  ${Math.round(val(id) * 100)}`; if (c.type === 'sw') return `${n}  ${(id in sim.m ? sim.m[id].on : sim.c[id]) ? (c.on === 'RUN' ? 'running' : 'closed') : (c.on === 'RUN' ? 'stopped' : 'open')}`; if (c.type === 'tog') return `${n}  ${(c.get(sim) ? c.on : c.off).toLowerCase()}`; return n; }
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let hover = null, drag = null, px = 0, py = 0, tipHold = 0; const pts = new Map();
+const pickAt = (x, y) => { ndc.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.setFromCamera(ndc, cam); const h = ray.intersectObjects(B.hits, false)[0]; return h ? h.object.userData.id : null; };
+function tipAt(id, txt, bad) { const t = $('tip'); t.textContent = txt || state(id); t.className = bad ? 'no' : ''; t.style.opacity = 1; const w = t.offsetWidth; t.style.transform = `translate(${clamp(px + 16, 6, innerWidth - w - 6)}px,${clamp(py - 40, 6, innerHeight - 40)}px)`; tipHold = txt ? now + 1.4 : 0; }
+const cv = $('v');
+cv.addEventListener('pointerdown', e => { if (!playing || paused) return; cv.setPointerCapture(e.pointerId); px = e.clientX; py = e.clientY; pts.set(e.pointerId, [px, py]); if (pts.size > 1) { drag = null; return; }
+  const id = e.button === 0 ? pickAt(px, py) : null, c = NAME[id]; drag = { id, x: px, y: py, sx: px, sy: py, kind: !id ? 'look' : c?.type === 'lever' || c?.type === 'knob' ? 'move' : c?.type === 'hold' ? 'hold' : 'tap', from: id && val(id) };
+  if (drag.kind === 'hold') { act(id, true); B.parts[id].down = true; audio.play('click'); } });
+cv.addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; const o = pts.get(e.pointerId);
+  if (pts.size > 1 && o) { const other = [...pts].find(([k]) => k !== e.pointerId)[1], d0 = Math.hypot(o[0] - other[0], o[1] - other[1]), d1 = Math.hypot(px - other[0], py - other[1]); view.tlean = clamp(view.tlean + (d1 - d0) * .004, 0, 1); pts.set(e.pointerId, [px, py]); return; }
+  if (o) pts.set(e.pointerId, [px, py]); if (!drag) return; const dx = px - drag.x, dy = py - drag.y; drag.x = px; drag.y = py;
+  if (drag.kind === 'tap' && Math.hypot(px - drag.sx, py - drag.sy) > 12) drag.kind = 'look';
+  if (drag.kind === 'look') { const k = cam.fov * Math.PI / 180 / innerHeight * (1 - view.lean * .35); view.tyaw = clamp(view.tyaw - dx * k * 1.15, -YMAX, YMAX); view.tpitch = clamp(view.tpitch + dy * k * 1.1, -.85, .42); view.yaw = view.tyaw; view.pitch = view.tpitch; }
+  if (drag.kind === 'move') { act(drag.id, val(drag.id) + (NAME[drag.id].type === 'knob' ? dx * .6 - dy : -dy) / 230); tipAt(drag.id); } });
+const up = e => { pts.delete(e.pointerId); if (!drag) return; const d = drag; drag = null; if (d.kind === 'hold') { act(d.id, false); B.parts[d.id].down = false; } if (d.kind === 'tap' && e.type === 'pointerup' && d.id) use(d.id); };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('wheel', e => { e.preventDefault(); if (!playing || paused) return; const c = NAME[hover]; const d = clamp(e.deltaY, -120, 120); if (c && (c.type === 'lever' || c.type === 'knob')) { act(hover, val(hover) - d * .0000834); tipAt(hover); } else view.tlean = clamp(view.tlean - d * .0022, 0, 1); }, { passive: false });
+
+const goto = i => { view.tyaw = yawOf(i); };
+addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.toLowerCase(); if (!playing) return; if (e.target.closest?.('button') && (k === ' ' || k === 'enter')) { if (k === ' ') e.target.blur(); else return; }
+  if (k === 'p') return pause(!paused); if (paused) return; if (k === 'm' || k === 'tab') { e.preventDefault(); return openBook(!book.on); } if (k === 'escape') return openBook(false);
+  if (k === ' ') { e.preventDefault(); act('ack'); return; } if (book.on && (k === 'arrowleft' || k === 'arrowright')) { e.preventDefault(); return turn(k === 'arrowleft' ? -1 : 1); }
+  if ('12345'.includes(k)) return goto(+k - 1); key[k] = 1; if (k.startsWith('arrow')) e.preventDefault(); });
+addEventListener('keyup', e => { key[e.key.toLowerCase()] = 0; }); addEventListener('blur', () => { for (const k in key) key[k] = 0; });
+
+// ---------- manual ----------
+const book = { on: false, p: 0 }, wide = () => innerWidth > 860;
+function show(p) { const n = wide() ? 2 : 1; book.p = clamp(n === 2 ? p - p % 2 : p, 0, PAGES.length - 1); for (let i = 0; i < 2; i++) { const q = book.p + i, el = $('p' + i); el.innerHTML = PAGES[q] ? PAGES[q] + `<span class="no">${q ? 'Page ' + q : ''}</span>` : ''; el.scrollTop = 0; } [...$('tabs').children].forEach((b, i) => b.classList.toggle('on', book.p + n - 1 >= TABS[i][1] && book.p + n - 1 < (TABS[i + 1]?.[1] ?? 99))); }
+const turn = d => { show(book.p + d * (wide() ? 2 : 1)); audio.play('page'); };
+function openBook(v) { if (book.on === v || !playing) return; book.on = v; $('book').classList.toggle('on', v); document.body.classList.toggle('reading', v); $('man').textContent = v ? 'Close manual' : 'Manual'; audio.play('page'); if (v) show(book.p); }
+$('tabs').innerHTML = TABS.map(t => `<button data-p="${t[1]}">${t[0]}</button>`).join(''); $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) { show(+b.dataset.p); audio.play('page'); } };
+$('prev').onclick = () => turn(-1); $('next').onclick = () => turn(1); $('shut').onclick = () => openBook(false); $('man').onclick = () => openBook(!book.on);
+
+// ---------- hud ----------
+$('st').innerHTML = SECTIONS.map((q, i) => `<button data-i="${i}" title="${q.name}">${['Elec', 'Feed', 'Boiler', 'Turb', 'Grid'][i]}</button>`).join(''); $('st').onclick = e => { const b = e.target.closest('button'); if (b) goto(+b.dataset.i); };
+$('lean').onclick = () => { view.tlean = view.tlean > .5 ? 0 : 1; }; let mute = false; $('snd').onclick = () => { mute = !mute; audio.mute(mute); $('snd').textContent = mute ? 'Sound off' : 'Sound on'; }; $('pau').onclick = () => pause(!paused);
+function pause(v) { paused = v; $('pau').textContent = v ? 'Resume' : 'Pause'; if (v) { audio.hush(); caption('Paused', 'The plant is stopped too.', 1e9); } else capT = 0; }
+let capT = 0; function caption(who, msg, sec = 7) { const c = $('cap'); c.replaceChildren(Object.assign(document.createElement('b'), { textContent: who + '  ' }), msg); c.classList.add('on'); capT = now + sec; }
+document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !sim.over) pause(true); });
+
+// ---------- shift ----------
+const HINT = { strainer: 'EP-7, Vacuum tab', cooler: 'EP-6, Turbine tab', fan: 'EP-3, Fire tab', 'feed pump': 'EP-2, Feed tab', level: 'EP-10, Feed tab', transformer: 'EP-1, Power tab' };
+function begin(mode, sd, replay) { seed = sd || Math.floor(1000 + Math.random() * 9000); sim = createSim(seed, mode); hist = []; callN = logN = 0; hints = []; endAt = 0; playing = true; paused = false; $('pau').textContent = 'Pause'; acc = 0; Object.assign(view, { tyaw: 0, tpitch: -.1, tlean: 0 }); document.body.classList.remove('idle'); $('start').classList.remove('on'); $('end').classList.remove('on');
+  if (replay) { for (const [n, id, v] of replay.h) { while (stepN() < n && !sim.over) sim.step(DT); hist.push([n, id, v]); sim.act(id, v); } while (stepN() < replay.n && !sim.over) sim.step(DT); sim.ev.length = 0; callN = sim.calls.length; logN = sim.log.length; pause(true); }
+  else caption('Dot', 'She is yours. 300 megawatts, everything steady.', 6); }
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { audio.start(); begin(b.dataset.go); });
+$('again').onclick = () => begin(sim.mode, seed); $('fresh').onclick = () => begin('night'); $('prac').onclick = () => begin('practice');
+function finish() { playing = false; openBookOff(); const g = grade(sim), [t, d, ok] = ENDS[sim.over], kept = Math.round(g.kept * 100); document.body.classList.add('idle'); $('et').textContent = t; $('es').textContent = d; if (sim.mode === 'night' && kept > best.get()) best.set(kept);
+  const cell = (a, b) => `<div><b>${a}</b>${b}</div>`; $('en').innerHTML = cell(kept + '%', 'city kept lit') + cell(Math.round(g.order * 100) + '%', 'on load order') + cell(clock(sim.t), ok && sim.over === 'relief' ? 'handed over' : 'ended') + cell(sim.log.filter(l => l.k === 'alarm').length, 'alarms') + (best.get() ? cell(best.get() + '%', 'best night') : '');
+  $('logs').replaceChildren(...sim.log.filter(l => l.k !== 'alarm').map(l => { const r = document.createElement('div'); r.className = l.k; const a = document.createElement('span'), b = document.createElement('span'); a.textContent = clock(l.t); b.textContent = (l.k === 'act' ? 'You: ' : '') + l.msg; r.append(a, b); return r; })); $('end').classList.add('on'); $('logs').scrollTop = 0; $('end').scrollTop = 0; }
+function openBookOff() { book.on = false; $('book').classList.remove('on'); document.body.classList.remove('reading'); $('man').textContent = 'Manual'; }
+
+// ---------- frame ----------
+function size() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 68 : 55; cam.updateProjectionMatrix(); if (book.on) show(book.p); } addEventListener('resize', size); size();
+const SH = { bang: 1, trip: .5, breaker: .4, boom: 2.4, district: .15, whoof: .5 };
+function pump() { for (const e of sim.ev) { audio.play(e); if (SH[e]) view.shake = Math.max(view.shake, SH[e]); if (e === 'bang') B.st.flash = 1; } sim.ev.length = 0;
+  while (callN < sim.calls.length) { const c = sim.calls[callN++]; caption(c.who, c.msg, 8); }
+  while (logN < sim.log.length) { const l = sim.log[logN++]; if (sim.mode === 'practice' && l.k === 'fault') { const h = Object.keys(HINT).find(k => l.msg.toLowerCase().includes(k)); if (h) hints.push({ t: sim.t + 9, m: `${l.msg}. Manual, ${HINT[h]}.` }); } }
+  while (hints.length && sim.t >= hints[0].t) caption('Dot', hints.shift().m, 14); }
+export function frame(dt) { now += dt;
+  if (playing && !paused && !sim.over) { acc = Math.min(acc + dt, .5); while (acc >= DT) { acc -= DT; sim.step(DT); } pump(); if (sim.over) endAt = now + (sim.over === 'relief' ? 1.2 : 3.2); }
+  else if (!playing && !sim.over) { sim.step(dt); sim.ev.length = 0; if (sim.t > SHIFT - 5) sim = createSim(1, 'quiet'); }
+  if (playing && sim.over && endAt && now > endAt) { endAt = 0; finish(); }
+  const k = dt * (1.5 - view.lean * .5); if (!book.on) { if (key.a || key.arrowleft) view.tyaw -= k; if (key.d || key.arrowright) view.tyaw += k; if (key.arrowup) view.tpitch += k * .6; if (key.arrowdown) view.tpitch -= k * .6; if (key.w) view.tlean += dt * 2.2; if (key.s) view.tlean -= dt * 2.2; }
+  view.tyaw = clamp(view.tyaw, -YMAX, YMAX); view.tpitch = clamp(view.tpitch, -.85, .42); view.tlean = clamp(view.tlean, 0, 1); if (!playing && !sim.over) { view.tyaw = Math.sin(now * .07) * .35 - .3; view.tlean = .12; }
+  const m = 1 - Math.exp(-dt * 9); view.yaw += (view.tyaw - view.yaw) * m; view.pitch += (view.tpitch - view.pitch) * m; view.lean += (view.tlean - view.lean) * m; view.shake *= Math.exp(-dt * 2.6);
+  const q = calm ? 0 : view.shake * .02 + Math.max(0, sim.vib - 4) * .0006, sx = (Math.random() - .5) * q, sy = (Math.random() - .5) * q, l = view.lean * 1.52;
+  cam.position.set(Math.sin(view.yaw) * l + sx, 1.56 - view.lean * .06 + sy, -Math.cos(view.yaw) * l); cam.rotation.set(view.pitch - view.lean * .25 + sy, -view.yaw + sx, 0, 'YXZ');
+  B.update(sim, dt, now); audio.frame(sim, now, book.on); if (paused || !playing && !sim.over) audio.hush();
+  // hover label and side glow
+  if (playing && !drag && !touch && !book.on) { const id = pickAt(px, py); if (id !== hover) { hover = id; cv.style.cursor = id ? 'pointer' : 'grab'; tipHold = 0; } if (id && now > tipHold) tipAt(id); } if ((!hover && !drag && now > tipHold) || (touch && !drag && now > tipHold) || book.on) $('tip').style.opacity = 0;
+  if (playing) { const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect); let L = 0, R = 0; for (const id in B.tiles) if (sim.al[id].st === 1) { const d = yawOf(B.tiles[id].sec) - view.yaw, lv = B.tiles[id].red ? 2 : 1; if (d < -half * .92) L = Math.max(L, lv); if (d > half * .92) R = Math.max(R, lv); } const pulse = .45 + .4 * Math.sin(now * 8); for (const [e, v] of [['eL', L], ['eR', R]]) { $(e).style.opacity = v ? pulse : 0; $(e).classList.toggle('red', v === 2); }
+    const near = Math.round(view.yaw / STEP) + 2; [...$('st').children].forEach((b, i) => b.classList.toggle('on', i === near)); }
+  if (capT && now > capT || (!paused && capT > 1e8)) { $('cap').classList.remove('on'); capT = 0; }
+  renderer.render(B.scene, cam); }
+if (touch) $('keys').innerHTML = [['Look', 'Drag the board, or tap a panel name'], ['Lean in', 'Pinch, or the Lean in button'], ['Switches', 'Tap'], ['Levers, knobs', 'Drag up or down'], ['Flush', 'Press and hold'], ['Manual', 'The plant does not stop while you read']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+let auto = !new URLSearchParams(location.search).has('hold');
+function loop(t) { const dt = Math.min(.1, (t - last) / 1000 || .016); last = t; if (auto) frame(dt); requestAnimationFrame(loop); }
+document.body.classList.add('idle'); $('load').remove(); frame(.016); requestAnimationFrame(loop);
+window.RMR = { get sim() { return sim; }, view, frame, act, use, show, openBook, begin, book, B, goto, renderer, cam, size };
+
+// a new version reloads the page: replay the shift from its inputs instead of losing it
+const hot = window.claude?.hot; hot?.snapshot?.(() => playing && !sim.over ? { mode: sim.mode, seed, n: stepN(), h: hist } : {}); hot?.ready?.(d => { if (d?.h) begin(d.mode, d.seed, d); });
