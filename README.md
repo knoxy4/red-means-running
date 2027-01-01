@@ -89,6 +89,8 @@ Every procedure in the binder is run against the simulation by `npm test`, **inc
 
 Start with **Rookie**. Press **Find** to face the control Dot has highlighted in gold. You still operate it yourself. Tap **Dot / Radio** to hear the current call again. Dot’s recorded voice comes through a 1970s two-way radio, with a switch click, a little hiss and a short burst of static when she signs off. Captions work with sound off. She also hands over the shift in Veteran and calls out manual pages in Practice.
 
+Dispatch reads each load order and calls after a line strike. Maintenance tells you which feed pump is back, and the Yard reports when transformer A is available. They share a channel with Dot. Once a call ends, she gives you the instruction that matches the board right now.
+
 ### Run it yourself
 
 You need [Node.js](https://nodejs.org) and an internet connection, since three.js and the fonts load from a CDN.
@@ -184,7 +186,7 @@ The bots read the plant's numbers directly, and they never misread a dial or pan
 | [`src/rookie.js`](src/rookie.js) | Picks Dot’s next instruction from live readings and control positions |
 | [`src/radio.js`](src/radio.js) | Displays and voices instructions and points to the matching control |
 | [`src/audio.js`](src/audio.js) | Synthesizes plant sounds and lowers them during radio calls |
-| [`src/dot.js`](src/dot.js) and [`src/calls.js`](src/calls.js) | Play the 77 recorded calls in [`assets/dot.mp3`](assets/dot.mp3). Dot’s voice and radio effects were generated with Sound and mixed for the game. |
+| [`src/dot.js`](src/dot.js) and [`src/calls.js`](src/calls.js) | Schedule Dot’s 77 calls and [29 crew calls](src/crew.js) on one radio channel. The four voices and radio effects were generated with Sound and mixed for the game. |
 | [`src/manual.js`](src/manual.js) | The binder, typed and pencilled |
 | [`src/main.js`](src/main.js) | Camera, controls, and the start and end sheets |
 | [`tests/manual.test.mjs`](tests/manual.test.mjs) | Runs every emergency procedure against the plant: `npm test` |

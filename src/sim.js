@@ -71,14 +71,14 @@ export function createSim(seed = 1, mode = 'night') {
   for (const k in ALARMS) s.al[k] = { on: false, st: 0 };   // st: 0 dark, 1 flashing, 2 steady
 
   const note = (k, msg) => s.log.push({ t: s.t, k, msg });
-  const call = (who, msg) => { s.calls.push({ t: s.t, who, msg }); s.ev.push('phone'); };
+  const call = (who, msg, voice) => s.calls.push({ t: s.t, who, msg, voice });
 
   // ---------- the night's trouble ----------
   const FAULTS = {
     fpTrip() { const k = R() < .5 ? 'fpA' : 'fpB'; if (!s.m[k].on) return false;
       const repair = rookie ? 50 : 170;
       trip(k, repair); note('fault', `${MOTORS[k].name} seized and tripped`);
-      after(rookie ? repair : 168, () => call('Maintenance', `${MOTORS[k].name} has a new coupling on it. You can have it back.`)); },
+      after(rookie ? repair : 168, () => call('Maintenance', `${MOTORS[k].name} has a new coupling on it. You can have it back.`, k)); },
     cwFoul() { const k = R() < .5 ? 'foulA' : 'foulB'; if (s[k] > .1) return false;
       s.f[k] = 1; note('fault', `Weed on circ strainer ${k.slice(-1)}`); },
     coolFoul() { if (s.coolEff < 1) return false; s.f.cool = 1; note('fault', 'Oil cooler started to foul'); },
@@ -89,10 +89,10 @@ export function createSim(seed = 1, mode = 'night') {
     reliefStuck() { if (!s.c.block || s.reliefReal) return false; s.f.relief = 1; note('fault', 'Relief valve lifted and stuck open');
       after(110, () => { s.f.relief = 0; }); },
     busA() { if (!s.xfmrA) return false; s.xfmrA = false; note('fault', 'Transformer A failed');
-      after(80, () => { s.xfmrA = true; call('Yard', 'Transformer A is back. Close your feed when you want it.'); }); },
+      after(80, () => { s.xfmrA = true; call('Yard', 'Transformer A is back. Close your feed when you want it.', 'yard'); }); },
     oilTrip() { if (!s.m.lubeM.on) return false; trip('lubeM', 25); note('fault', 'Main oil pump tripped'); },
     reject() { if (!s.c.genBk) return false; s.c.genBk = false; s.genLock = 6; s.ev.push('bang');
-      note('fault', 'Lightning on the line, generator breaker opened'); call('Dispatch', 'We took a strike on the line. You are off the grid. Get back on.'); },
+      note('fault', 'Lightning on the line, generator breaker opened'); call('Dispatch', 'We took a strike on the line. You are off the grid. Get back on.', 'strike'); },
   };
   const later = [];
   const after = (sec, fn) => later.push({ t: s.t + sec, fn });
@@ -176,7 +176,7 @@ export function createSim(seed = 1, mode = 'night') {
     for (let i = later.length - 1; i >= 0; i--) if (s.t >= later[i].t) later.splice(i, 1)[0].fn();
     if (s.t >= nextOrder && s.t < SHIFT - 40) {
       let to; do { to = rookie ? 260 + Math.floor(R() * 5) * 20 : Math.round((235 + R() * 120) / 5) * 5; } while (Math.abs(to - s.orderTo) < 20 || Math.abs(to - s.orderTo) > 65);
-      s.orderTo = to; nextOrder = rookie ? s.t + 80 : s.t + 62 + R() * 24; call('Dispatch', `Unit 3, load order is ${to} megawatts.`);
+      s.orderTo = to; nextOrder = rookie ? s.t + 80 : s.t + 62 + R() * 24; call('Dispatch', `Unit 3, load order is ${to} megawatts.`, `mw${to}`);
       s.driftTo = (R() - .5) * 3; }
     s.order += clamp(s.orderTo - s.order, -4 * dt, 4 * dt);
     s.drift = lag(s.drift, s.driftTo, 20, dt);

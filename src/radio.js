@@ -14,7 +14,7 @@ export function makeRadio(board, cam, view, audio) {
   const xyz = new THREE.Vector3();
   const buttons = [...$('st').children];
   let current, tested, hit, index;
-  const repeat = $('repeat');
+  const repeat = $('repeat'), caption = $('cap');
   repeat.onclick = () => { if (current) audio.say(current.call); };
   function reset() {
     audio.stopVoice();
@@ -51,9 +51,14 @@ export function makeRadio(board, cam, view, audio) {
     const p = anchor(), distance = p.distanceTo(cam.position);
     p.project(cam);
     const x = (.5 + p.x*.5)*innerWidth, y = (.5 - p.y*.5)*innerHeight;
-    ring.hidden = p.z > 1 || p.z < -1 || x < 0 || x > innerWidth || y < bar.offsetHeight+12 || y > innerHeight;
-    if (ring.hidden) return;
     const size = THREE.MathUtils.clamp(.14 * innerHeight / (2*distance*Math.tan(cam.fov*Math.PI/360)), 39, 104);
+    const blocked = el => {
+      const rect = el.getBoundingClientRect();
+      return x + size/2 > rect.left && x - size/2 < rect.right && y - size/2 < rect.bottom;
+    };
+    ring.hidden = p.z > 1 || p.z < -1 || x < 0 || x > innerWidth || y > innerHeight ||
+      blocked(bar) || (caption.classList.contains('on') && blocked(caption));
+    if (ring.hidden) return;
     ring.style.width = ring.style.height = Math.round(size) + 'px';
     ring.style.transform = 'translate(' + Math.round(x-size/2) + 'px,' + Math.round(y-size/2) + 'px)';
   }
@@ -67,10 +72,10 @@ export function makeRadio(board, cam, view, audio) {
       if (current?.call !== next.call) {
         // Keep the channel quiet when returning to an already steady board.
         if (next.call !== 'clear' || current?.id) audio.say(next.call);
-        else audio.stopVoice();
+        else audio.clearGuide();
       }
       if (bar.hidden) bar.hidden = false;
-      bar.classList.toggle('receiving', audio.speaking());
+      bar.classList.toggle('receiving', audio.guiding());
       if (repeat.disabled !== muted) repeat.disabled = muted;
       current = next;
       const reading = next.target == null ? '' : '  Now ' + Math.round(s.c[next.id]*100) + '%.';

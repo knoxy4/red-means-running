@@ -92,23 +92,38 @@ export function buildBoard(renderer, K, finishes) {
     g.add(mesh(plane, material, 0, 0, 0, false));
     for (const side of [-1, 1]) {
       const a = position.getX(1), b = position.getX(3);
-      const seam = mesh(new THREE.BoxGeometry(.009, Math.hypot(h, a - b), .006), M.bezel, side * (a + b) / 2);
+      const seam = mesh(new THREE.BoxGeometry(.009, Math.hypot(h, a - b), .006), M.bezel, side * ((a + b) / 2 - .005));
       seam.rotation.z = -side * Math.atan2(a - b, h);
       g.add(seam);
     }
   }
 
+  // Square ends poke through the next cabinet at the toes of the five bays.
+  // Each depth has its own width, just like the sloping face above it.
+  function railBox(height, depth, material, y, z) {
+    const box = new THREE.BoxGeometry(W, height, depth);
+    const pos = box.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const half = (RAD - z - pos.getZ(i)) * Math.tan(STEP / 2);
+      pos.setX(i, Math.sign(pos.getX(i)) * half);
+    }
+    box.computeVertexNormals();
+    return mesh(box, material, 0, y, z);
+  }
+
   SECTIONS.forEach((sec, i) => {
     const th = yawOf(i), root = new THREE.Group(); root.position.set(Math.sin(th) * RAD, 0, -Math.cos(th) * RAD); root.rotation.y = -th; scene.add(root);
     // carcass
-    root.add(mesh(new THREE.BoxGeometry(1.72, .74, .5), M.steel, 0, .39, .42)); root.add(mesh(new THREE.BoxGeometry(W, .1, .44), M.rubber, 0, .05, .4)); root.add(mesh(new THREE.BoxGeometry(W + .1, 2.3, .1), M.dark, 0, 1.15, -.02));
-    const front = 2 * (RAD - .775) * Math.tan(STEP / 2);
-    root.add(mesh(new THREE.BoxGeometry(front, .073, .069), M.bezel, 0, .742, .756),
-      mesh(new THREE.BoxGeometry(front, .009, .007), M.chrome, 0, .723, .791),
-      mesh(new THREE.BoxGeometry(2.02, .022, .068), M.bezel, 0, .977, .235));
+    root.add(railBox(.665, .5, M.steel, .4325, .42),
+      railBox(.1, .44, M.rubber, .05, .4),
+      railBox(2.28, .1, M.dark, 1.14, -.02));
+    const front = 2 * (RAD - .8) * Math.tan(STEP / 2);
+    root.add(railBox(.073, .069, M.bezel, .742, .756),
+      railBox(.009, .007, M.chrome, .723, .791),
+      railBox(.022, .068, M.bezel, .977, .235));
     const lip = mesh(new THREE.CylinderGeometry(.019, .019, front, 24), trim, 0, .768, .781);
     lip.rotation.z = Math.PI / 2;
-    root.add(lip, mesh(new THREE.BoxGeometry(front, .005, .008), M.chrome, 0, .782, .792));
+    root.add(lip, railBox(.005, .008, M.chrome, .782, .792));
     for (const side of [-1, 1]) {
       const x = side * .407;
       root.add(mesh(new THREE.BoxGeometry(.806, .552, .024), M.dark, x, .39, .68),
@@ -231,9 +246,11 @@ export function buildBoard(renderer, K, finishes) {
       if (c.type === 'guard') {
         const b = mesh(turned([[.023,-.012],[.025,0],[.036,.005],[.036,.012],[.032,.016],[0,.016]]), M.red, x, y, .024);
         const cov = new THREE.Group(); cov.position.set(x, y + .055, .008);
-        const lid = mesh(new THREE.BoxGeometry(.105, .11, .058), std('#e33a15', .16, 0, {
-          transparent: true, opacity: .47, side: THREE.DoubleSide, depthWrite: false
-        }), 0, -.055, .029, false);
+        const acrylic = std('#e33a15', .16, 0, { transparent: true, opacity: .5, depthWrite: false });
+        const lid = mesh(new THREE.BoxGeometry(.105, .11, .004), acrylic, 0, -.055, .056, false);
+        for (const side of [-1, 1]) {
+          cov.add(mesh(new THREE.BoxGeometry(.004, .11, .054), acrylic, side*.05, -.055, .027, false));
+        }
         const hinge = mesh(new THREE.CylinderGeometry(.007, .007, .118, 16), M.chrome);
         hinge.rotation.z = Math.PI / 2;
         cov.add(lid, hinge, mesh(new THREE.BoxGeometry(.112, .009, .013), M.red, 0, -.11, .055));
@@ -291,7 +308,9 @@ export function buildBoard(renderer, K, finishes) {
     mesh(new THREE.TorusGeometry(.163,.003,8,64), M.chrome,0,0,.034),
     mesh(turned([[.155,.022],[.1,.035],[0,.04]],64), glass,0,0,0,false),
     mesh(new THREE.SphereGeometry(.011,16,12),M.red,0,0,.012));
-  scene.add(ck);
+  // Anchor the clock to the top of the annunciator bank.
+  scene.add(ck, mesh(new THREE.BoxGeometry(.044,.16,.046), M.bezel, 0,2.37,-2.752),
+    mesh(new THREE.BoxGeometry(.112,.014,.162), M.bezel, 0,2.297,-2.783));
   const desk = lectern(scene, kit, finishes, hits);
 
   // ---------- per frame ----------
@@ -330,11 +349,12 @@ export function buildBoard(renderer, K, finishes) {
     const pct = 22 / 12 + s.t / SHIFT * 8 / 12; hh.rotation.z = -pct * 6.2832; mh.rotation.z = -pct * 12 * 6.2832;
     // room light runs on bus B, half the troffers flicker when A drops
     const want = s.busB ? (s.busA ? 1 : .62) : 0, fl2 = want && Math.abs(st.light - want) > .05 ? (Math.random() < .5 ? .4 : 1) : 1; st.light = ease(st.light, want, want ? 3.5 : 14, dt); const L = st.light * fl2; st.flash = Math.max(0, st.flash - dt * 2.4);
-    light(L, st.flash);
+    const heat = s.flame ? s.Q * (1.26 + .07*Math.sin(15*now) + .05*Math.sin(23*now)) : 0;
+    light(L, st.flash, heat);
     city(s, L, st.flash, dt, calm);
     tubes(L, s.busA);
     desk(s,L);
-    for (const face of illuminated) face.emissiveIntensity = .05 + .29 * L;
+    for (const face of illuminated) face.emissiveIntensity = .094 + .34 * L;
   }
   return { scene, hits, parts, tiles, update, st };
 }

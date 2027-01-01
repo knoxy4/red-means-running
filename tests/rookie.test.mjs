@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createSim, DT, SHIFT } from '../src/sim.js';
 import { instruction } from '../src/rookie.js';
 import { calls } from '../src/calls.js';
+import { crewCalls } from '../src/crew.js';
 import { ALL, DESK } from '../src/layout.js';
 
 function advance(s, seconds) {
@@ -107,9 +108,44 @@ test('radio recordings have distinct, non-overlapping playback ranges', () => {
   for (const id of ['handover', 'ep1', 'ep2', 'ep3', 'ep6', 'ep7', 'ep10']) {
     assert.ok(Object.hasOwn(calls, id));
   }
-  let end = 0;
-  for (const [id, [start, length]] of Object.entries(calls).sort((a,b) => a[1][0] - b[1][0])) {
-    assert.ok(start >= end && length > 0, id);
-    end = start + length;
+  for (const bank of [calls, crewCalls]) {
+    let end = 0;
+    for (const [id, [start, length]] of Object.entries(bank).sort((a,b) => a[1][0] - b[1][0])) {
+      assert.ok(start >= end && length > 0, id);
+      end = start + length;
+    }
+  }
+});
+
+test('Dispatch has a recording for every load and names the ordered megawatts', () => {
+  for (let mw = 235; mw <= 355; mw += 5) assert.ok(crewCalls['mw' + mw]);
+  for (const mode of ['night', 'practice', 'rookie']) {
+    const s = createSim(4, mode);
+    s.plan.length = 0;
+    advance(s, 90);
+    const [order] = s.calls;
+    assert.equal(order.who, 'Dispatch');
+    assert.equal(order.voice, 'mw' + s.orderTo);
+    assert.ok(crewCalls[order.voice]);
+    assert.ok(order.msg.includes(s.orderTo + ' megawatts'));
+  }
+});
+
+test('repair calls identify the tripped pump, the Yard and the line strike', () => {
+  for (const [fault, seed, who, voice] of [
+    ['fpTrip', 7, 'Maintenance', 'fpA'], ['fpTrip', 1, 'Maintenance', 'fpB'],
+    ['busA', 2, 'Yard', 'yard'], ['reject', 1, 'Dispatch', 'strike']
+  ]) {
+    const s = createSim(seed, 'quiet');
+    s.plan.push({ t: 0, f: fault });
+    s.step();
+    if (fault === 'fpTrip') assert.ok(s.m[voice].lock > 0);
+    // Exercise the actual callback without simulating an unattended outage.
+    s.t = 170;
+    s.step();
+    assert.equal(s.calls.length, 1);
+    assert.equal(s.calls[0].who, who);
+    assert.equal(s.calls[0].voice, voice);
+    assert.ok(crewCalls[voice]);
   }
 });

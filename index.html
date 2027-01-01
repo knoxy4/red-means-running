@@ -10,9 +10,13 @@
 <script type="importmap">
 {"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
-  "./src/sim.js":"./src/sim.js?v=2",
-  "./src/audio.js":"./src/audio.js?v=3",
-  "./src/radio.js":"./src/radio.js?v=3",
+  "./src/sim.js":"./src/sim.js?v=4",
+  "./src/board.js":"./src/board.js?v=4",
+  "./src/room.js":"./src/room.js?v=4",
+  "./src/desk.js":"./src/desk.js?v=4",
+  "./src/dot.js":"./src/dot.js?v=4",
+  "./src/audio.js":"./src/audio.js?v=4",
+  "./src/radio.js":"./src/radio.js?v=4",
   "./src/rookie.js":"./src/rookie.js?v=3"
 }}
 </script>
@@ -39,13 +43,14 @@ button:hover{background:#30383b}button:focus-visible{outline:3px solid #ffb52e;o
 #hud button{background-image:linear-gradient(#ffffff0f,#0001);text-transform:uppercase;font-size:16px}
 #hud .on{background:#eed39c;color:#261b09;border-color:#ffeba6;box-shadow:inset 0 1px 5px #80561b99,0 0 9px #ffb04555;text-shadow:none}
 #man{background:#8e2b20;border-color:#c56354;padding:0 20px}#man:hover{background:#a8382b}
-#cap{position:fixed;left:50%;top:14px;width:max-content;transform:translateX(-50%);max-width:min(660px,92vw);background:rgba(16,20,21,.9);border-radius:4px;padding:10px 16px;opacity:0;transition:opacity .25s;pointer-events:none;text-align:center}#cap.on{opacity:1}#cap b{color:#ffcf7a}
+#comms{position:fixed;inset:12px 0 auto;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+#cap{width:max-content;max-width:min(660px,92vw);background:rgba(16,20,21,.9);border-radius:4px;padding:10px 16px;opacity:0;transition:opacity .25s;pointer-events:none;text-align:center}#cap.on{opacity:1}#cap b{color:#ffcf7a}
 #tip{position:fixed;left:0;top:0;background:rgba(16,20,21,.94);border-radius:3px;padding:5px 10px;font:500 17px/1.25 'Barlow Condensed',sans-serif;pointer-events:none;opacity:0;white-space:nowrap}#tip.no{background:#8e2b20}
 .edge{position:fixed;top:0;bottom:0;width:15vw;max-width:170px;pointer-events:none;opacity:0;--c:255,190,80}.edge.red{--c:255,58,32}
 #eL{left:0;background:radial-gradient(ellipse at 0 45%,rgba(var(--c),.62),transparent 70%)}#eR{right:0;background:radial-gradient(ellipse at 100% 45%,rgba(var(--c),.62),transparent 70%)}
 #hud{transition:opacity .45s}
 body.immersive:not(.reading) #hud:not(:hover):not(:has(:focus-visible)){opacity:0}
-#radio{position:fixed;top:12px;left:50%;transform:translateX(-50%);width:min(514px,96vw);display:flex;gap:15px;align-items:center;justify-content:space-between;background:linear-gradient(#242a27f7,#101514fa);box-shadow:inset 0 0 0 3px #ffffff0d,0 4px 15px #0009;border:1px solid #85795e;border-radius:6px;padding:10px 12px 11px 15px;font:500 19px/1.16 'Barlow Condensed',sans-serif}
+#radio{pointer-events:auto;width:min(514px,96vw);display:flex;gap:15px;align-items:center;justify-content:space-between;background:linear-gradient(#242a27f7,#101514fa);box-shadow:inset 0 0 0 3px #ffffff0d,0 4px 15px #0009;border:1px solid #85795e;border-radius:6px;padding:10px 12px 11px 15px;font:500 19px/1.16 'Barlow Condensed',sans-serif}
 #radio[hidden],#target[hidden],body.reading #radio,body.reading #target,body.idle #radio,body.idle #target{display:none}
 .channel{display:flex;align-items:center;gap:12px;color:#ccc8b9;font-size:14px;text-transform:uppercase;letter-spacing:.09em;font-weight:600;margin-bottom:5px}
 #repeat{display:flex;gap:6px;align-items:center;min-height:24px;white-space:nowrap;padding:0 4px;margin:-4px 0 -4px -4px;font:inherit;text-transform:inherit;letter-spacing:inherit;color:#ffda8f;background:transparent;border:0;box-shadow:none}
@@ -57,7 +62,7 @@ body.immersive:not(.reading) #hud:not(:hover):not(:has(:focus-visible)){opacity:
 #find{flex:none;min-width:94px;background:#efc379;color:#20190e;border-color:#ffe5b2;text-shadow:none;padding:0 10px}
 #find:hover{background:#ffdb9e}
 #find:focus-visible{outline-color:#fff}
-#radio:not([hidden])~#cap{top:112px;font:500 17px/1.1 'Barlow Condensed',sans-serif;padding:7px 12px}
+#radio:not([hidden])~#cap{font:500 17px/1.1 'Barlow Condensed',sans-serif;padding:7px 12px}
 #target{position:fixed;top:0;left:0;pointer-events:none;border:3px solid #ffdb70;border-radius:30%;box-shadow:0 0 0 2px #211300ad,inset 0 0 0 1px #301d05a8,0 0 15px 4px #ffbd278a}
 #target::before{content:"";position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);border:9px solid transparent;border-top:12px solid #ffe287;border-bottom:0;filter:drop-shadow(0 2px 2px #100900)}
 #hud button.guided{box-shadow:inset 0 0 0 2px #ffc047,0 0 9px #ffb045aa}
@@ -69,18 +74,21 @@ body.training.reading #pn{width:min(96vw,380px);justify-content:center}
 @media(max-width:380px){body.training.reading #pn button{padding:0 9px}}
 body.training.reading #pn{align-items:center}
 body.training.reading #shut{background:#8e2b20;white-space:nowrap}
-@media(max-width:560px){#radio{top:6px;gap:9px;font-size:17px;padding:8px 10px}.channel{font-size:12px;letter-spacing:.04em;gap:7px}#find{font-size:16px;min-width:76px;padding:0 6px}}
+@media(max-width:560px){#comms{top:6px}#radio{gap:9px;font-size:17px;padding:8px 10px}.channel{font-size:12px;letter-spacing:.04em;gap:7px}#find{font-size:16px;min-width:76px;padding:0 6px}}
 body.idle #hud,body.idle #tip,body.idle .edge{display:none}
 @media(max-width:760px){#hud{flex-direction:column;align-items:stretch;gap:6px;padding:8px}#hud>div{flex-wrap:nowrap}#hud button{flex:1;padding:0 6px;font-size:16px}}
 </style>
 <div class="edge" id="eL"></div><div class="edge" id="eR"></div>
 <div id="target" hidden aria-hidden="true"></div>
+<div id="comms">
 <aside id="radio" hidden aria-label="Rookie radio">
   <div><div class="channel"><button type="button" id="repeat" aria-label="Replay Dot’s radio call" title="Replay Dot’s radio call">Dot / Radio<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2v5h5M2.4 6A6 6 0 1 1 3 11"/></svg></button><span>Rookie &nbsp; · &nbsp; ½ speed</span></div>
   <div id="cue" role="status"></div></div>
   <button id="find" type="button" title="Look directly at the highlighted control"></button>
 </aside>
-<div id="cap" role="status"></div><div id="tip"></div>
+<div id="cap" role="status"></div>
+</div>
+<div id="tip"></div>
 <div id="hud"><div id="st"></div><div><button id="lean">Lean in</button><button id="man">Manual</button><button id="snd">Sound on</button><button id="pau">Pause</button></div></div>
 
 <style>
@@ -166,6 +174,6 @@ dl.k{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:0;font:500 
 </div></div>
 <div class="sheet" id="end"><div class="clip"><div class="stock"></div><h1 id="et"></h1><p id="es"></p><div class="big" id="en"></div><p style="margin-bottom:6px"><b>Incident report</b></p><div id="logs" tabindex="0"></div><div class="row"><button class="go" id="again">Same night again</button><button id="fresh" style="min-height:52px">New night</button><button id="choose" style="min-height:52px">Change mode</button></div></div></div>
 <div id="load">Warming up the board</div>
-<script type="module" src="src/main.js?v=3"></script>
+<script type="module" src="src/main.js?v=4"></script>
 </body>
 </html>

@@ -169,7 +169,10 @@ function size() {
 addEventListener('resize', size); size();
 const SH = { bang: 1, trip: .5, breaker: .4, boom: 2.4, district: .15, whoof: .5 };
 function pump() { for (const e of sim.ev) { audio.play(e); if (SH[e]) view.shake = Math.max(view.shake, SH[e]); if (e === 'bang') B.st.flash = 1; } sim.ev.length = 0;
-  while (callN < sim.calls.length) { const c = sim.calls[callN++]; caption(c.who, c.msg, 8); }
+  while (callN < sim.calls.length) {
+    const c = sim.calls[callN++];
+    audio.receive(c.voice, () => caption(c.who, c.msg, 8));
+  }
   while (logN < sim.log.length) {
     const l = sim.log[logN++];
     if (sim.mode !== 'practice' || l.k !== 'fault') continue;

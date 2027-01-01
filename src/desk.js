@@ -9,8 +9,9 @@ function cord(points, radius, material, steps = 48) {
 
 function telephone(stand, { mesh, tex, std, M }) {
   const phone = new THREE.Group();
-  phone.position.set(-.838,0,.125);
-  phone.rotation.y = .31;
+  phone.name = 'Telephone';
+  phone.position.set(-.759,0,.073);
+  phone.rotation.y = .19;
   phone.scale.set(.91, .875, .91);
   stand.add(phone);
   const resin = std('#211d19', .215, .1);
@@ -55,25 +56,29 @@ function telephone(stand, { mesh, tex, std, M }) {
       mesh(new THREE.CylinderGeometry(.05,.048,.015,32),M.black,0,-.034));
     phone.add(ear,mesh(block(.032,.047,.059,.009),resin,side*.076,.124,-.08));
   }
-  const coil = [];
-  for (let i = 0; i <= 304; i++) {
-    const t = i/304;
-    coil.push([.167 + .255*t, .012 + .098*(1-t)**8 + .007*Math.sin(t*Math.PI*56),
-      -.096 + .181*t*t + .008*Math.cos(t*Math.PI*56)]);
+  // Send the cord down the free side of the set, then back to its rear jack.
+  // Keep the helix pitch larger than the wire diameter, including the bends.
+  const coil = [[.165,.13,-.087],[.191,.095,-.081],[.204,.036,-.074]];
+  for (let i = 0; i <= 192; i++) {
+    const t = i / 192, a = t * Math.PI * 32;
+    coil.push([.21 + .009*Math.cos(a), .014 + .009*Math.sin(a), -.064 + .204*t]);
   }
-  phone.add(cord(coil,.004,M.black,364),cord([[.42,.01,.085],[.46,.01,.146],[.505,.01,.073],[.448,.006,-.116],[.14,.01,-.147],[.11,.04,-.138]],.005,M.black));
+  coil.push([.245,.008,.155],[.264,.008,.107],[.269,.008,-.081],
+    [.223,.008,-.169],[.144,.008,-.181],[.082,.015,-.157],[.082,.03,-.121]);
+  phone.add(cord(coil,.0036,M.black,448));
 }
 
 function workLamp(stand, { mesh, M, std, tex }, finish) {
   const mount = new THREE.Group();
-  mount.position.set(-1.02,0,-.032); stand.add(mount);
+  mount.name = 'Task lamp';
+  mount.position.set(-1.019,0,-.041); stand.add(mount);
   const oxide = std('#a58b77',.33,.46,{map:tex(finish.iron)});
   const brass = std('#b68e55',.29,.72);
   mount.add(mesh(new THREE.CylinderGeometry(.083,.1,.025,40),oxide,0,.014),
     mesh(new THREE.CylinderGeometry(.022,.034,.068,26),brass,0,.051),
-    cord([[0,.048,0],[0,.124,.021],[-.031,.178,.082],[-.036,.181,.121]],.012,oxide));
-  const head = new THREE.Group(); head.position.set(-.022,.176,.124);
-  head.rotation.z = .69; head.rotation.x = -.44; mount.add(head);
+    cord([[0,.048,0],[-.021,.151,.012],[-.06,.213,.106],[-.064,.211,.177],[-.055,.202,.204]],.012,oxide));
+  const head = new THREE.Group(); head.position.set(-.024,.178,.219); head.scale.setScalar(.79);
+  head.rotation.z = 1.06; head.rotation.x = -.48; mount.add(head);
   const hood = [[.103,-.087],[.102,-.067],[.097,-.04],[.086,-.02],[.066,.002],[.035,.013],[0,.015]];
   const shade = mesh(new THREE.LatheGeometry(hood.map(p => new THREE.Vector2(...p)),48),oxide);
   const lining = new THREE.MeshBasicMaterial({side:THREE.BackSide});
@@ -83,15 +88,29 @@ function workLamp(stand, { mesh, M, std, tex }, finish) {
     mesh(new THREE.CylinderGeometry(.024,.026,.044,28),brass,0,.025));
   const bulb = new THREE.MeshBasicMaterial();
   head.add(mesh(new THREE.SphereGeometry(.036,28,18),bulb,0,-.064,0,false));
-  const warm = new THREE.PointLight('#ffb269',.21,1.7,1.74);
-  warm.position.set(0,-.139,0);
+  // The hood directs a warm pool across the phone and the open side of the manual.
+  const warm = new THREE.SpotLight('#ffba76', 0, 1.65, .99, .81, 1.8);
+  warm.position.set(0,-.108,0);
+  warm.target.position.set(.18,-.8,-.31);
+  warm.castShadow = true;
+  warm.shadow.mapSize.set(512,512);
+  // Everything in the task light's pool is fixed.
+  warm.shadow.autoUpdate = false;
+  warm.shadow.needsUpdate = true;
+  warm.shadow.camera.near = .04;
+  warm.shadow.normalBias = .001;
+  warm.shadow.bias = -.00018;
+  head.add(warm.target);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({
     map:tex(art.glow()),color:'#ff9139',blending:THREE.AdditiveBlending, depthWrite:false
   }));
-  halo.position.y=-.136; halo.scale.setScalar(.56);
+  halo.position.y=-.096; halo.scale.setScalar(.49);
   head.add(warm,halo);
+  const bounce = new THREE.PointLight('#ffa453',0,1.4,1.65);
+  bounce.position.set(.328,.174,.074); mount.add(bounce);
   return L => {
-    warm.intensity = .224 * L;
+    bounce.intensity = .105 * L;
+    warm.intensity = .34 * L;
     bulb.color.setRGB(.2+5*L,.12+2.3*L,.07+.81*L);
     lining.color.setRGB(.04+2.1*L,.025+.84*L,.014+.088*L);
     halo.material.opacity = .83*L;
@@ -99,7 +118,8 @@ function workLamp(stand, { mesh, M, std, tex }, finish) {
 }
 
 function logbook(stand, { mesh, tex, std, M }, finish) {
-  const log = new THREE.Group(); log.position.set(.421, .009, -.022); log.rotation.y=.09; stand.add(log);
+  const log = new THREE.Group(); log.name = 'Shift log';
+  log.position.set(.446, .008, -.012); log.rotation.y=.09; stand.add(log);
   log.add(mesh(new THREE.BoxGeometry(.369,.016,.43),std('#654129',.6)),
     mesh(new THREE.BoxGeometry(.345,.009,.411),std('#e4c891',.9),0,.012));
   const page = document.createElement('canvas'); page.width=720; page.height=870;
