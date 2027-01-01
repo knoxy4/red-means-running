@@ -53,8 +53,9 @@ const lag = (x, to, tau, dt) => x + (to - x) * (1 - Math.exp(-dt / tau));
 
 export function createSim(seed = 1, mode = 'night') {
   const R = rng(seed);
+  const rookie = mode === 'rookie';
   const s = {
-    seed, mode, t: 0, over: null, log: [], ev: [], calls: [],
+    seed, mode, pace: rookie ? .5 : 1, t: 0, over: null, log: [], ev: [], calls: [],
     c: { fuel: .75, air: .75, throttle: .75, feedV: .625, cooler: .5, excite: .5,
       feedAuto: true, lvlSel: 1, relief: false, block: true, dg: false,
       brkA: true, brkB: true, tie: false, dgBrk: false, genBk: true, lubeX: false, flushA: false, flushB: false },
@@ -75,8 +76,9 @@ export function createSim(seed = 1, mode = 'night') {
   // ---------- the night's trouble ----------
   const FAULTS = {
     fpTrip() { const k = R() < .5 ? 'fpA' : 'fpB'; if (!s.m[k].on) return false;
-      trip(k, 170); note('fault', `${MOTORS[k].name} seized and tripped`);
-      after(168, () => call('Maintenance', `${MOTORS[k].name} has a new coupling on it. You can have it back.`)); },
+      const repair = rookie ? 50 : 170;
+      trip(k, repair); note('fault', `${MOTORS[k].name} seized and tripped`);
+      after(rookie ? repair : 168, () => call('Maintenance', `${MOTORS[k].name} has a new coupling on it. You can have it back.`)); },
     cwFoul() { const k = R() < .5 ? 'foulA' : 'foulB'; if (s[k] > .1) return false;
       s.f[k] = 1; note('fault', `Weed on circ strainer ${k.slice(-1)}`); },
     coolFoul() { if (s.coolEff < 1) return false; s.f.cool = 1; note('fault', 'Oil cooler started to foul'); },
@@ -96,7 +98,11 @@ export function createSim(seed = 1, mode = 'night') {
   const after = (sec, fn) => later.push({ t: s.t + sec, fn });
   const pick = a => a.splice(Math.floor(R() * a.length), 1)[0];
   const plan = [];
-  if (mode === 'practice') {
+  if (rookie) {
+    // Teach one system at a time, starting with an easy stop / flush / restart.
+    for (const [t, f] of [[12,'cwFoul'], [95,'coolFoul'], [175,'fanTrip'], [249,'lvlStuck'],
+      [324,'oilTrip'], [402,'fpTrip'], [494,'reliefStuck']]) plan.push({ t, f });
+  } else if (mode === 'practice') {
     ['cwFoul', 'coolFoul', 'fanTrip', 'fpTrip', 'lvlStuck', 'busA'].forEach((f, i) => plan.push({ t: 45 + i * 92, f }));
   } else if (mode === 'night') {
     const soft = ['cwFoul', 'coolFoul', 'fpTrip'], mid = ['lvlStuck', 'fanTrip', 'reliefStuck', 'cwFoul', 'oilTrip'], hard = ['busA', 'reject', 'fpTrip', 'reliefStuck', 'fanTrip', 'lvlStuck', 'busA'];
@@ -107,7 +113,7 @@ export function createSim(seed = 1, mode = 'night') {
     }
   }
   s.plan = plan;
-  let nextOrder = mode === 'quiet' ? 1e9 : 70 + R() * 15;
+  let nextOrder = rookie ? 55 : mode === 'quiet' ? 1e9 : 70 + R() * 15;
 
   // ---------- helpers ----------
   function trip(k, lock) { const m = s.m[k]; if (m.on) s.ev.push('clunk'); m.on = false; m.rush = 0; m.lock = lock; m.dead = true; }
@@ -169,8 +175,8 @@ export function createSim(seed = 1, mode = 'night') {
     while (plan.length && s.t >= plan[0].t) { const p = plan.shift(); if (FAULTS[p.f]() === false) { const alt = R() < .5 ? 'coolFoul' : 'cwFoul'; FAULTS[alt](); } }
     for (let i = later.length - 1; i >= 0; i--) if (s.t >= later[i].t) later.splice(i, 1)[0].fn();
     if (s.t >= nextOrder && s.t < SHIFT - 40) {
-      let to; do { to = Math.round((235 + R() * 120) / 5) * 5; } while (Math.abs(to - s.orderTo) < 20 || Math.abs(to - s.orderTo) > 65);
-      s.orderTo = to; nextOrder = s.t + 62 + R() * 24; call('Dispatch', `Unit 3, load order is ${to} megawatts.`);
+      let to; do { to = rookie ? 260 + Math.floor(R() * 5) * 20 : Math.round((235 + R() * 120) / 5) * 5; } while (Math.abs(to - s.orderTo) < 20 || Math.abs(to - s.orderTo) > 65);
+      s.orderTo = to; nextOrder = rookie ? s.t + 80 : s.t + 62 + R() * 24; call('Dispatch', `Unit 3, load order is ${to} megawatts.`);
       s.driftTo = (R() - .5) * 3; }
     s.order += clamp(s.orderTo - s.order, -4 * dt, 4 * dt);
     s.drift = lag(s.drift, s.driftTo, 20, dt);
@@ -186,9 +192,11 @@ export function createSim(seed = 1, mode = 'night') {
     if (c.tie) { const tot = a + b; if (srcA && srcB) la = lb = tot / 2; else if (srcA) la = tot; else if (srcB) lb = tot; else if (c.dgBrk) ld = tot; }
     else { srcA ? la = a : c.dgBrk ? ld = a : 0; lb = srcB ? b : 0; }
     s.loadA = lag(s.loadA, la || (ld ? a : 0), .15, dt); s.loadB = lag(s.loadB, lb, .15, dt); s.loadDG = ld;
-    if (held('olA', la > 105, 1, dt)) { c.brkA = false; s.tmr.lockA = 6; s.tmr.olA = 0; s.ev.push('breaker'); note('auto', 'Bus A feed tripped on overload'); }
-    if (held('olB', lb > 105, 1, dt)) { c.brkB = false; s.tmr.lockB = 6; s.tmr.olB = 0; s.ev.push('breaker'); note('auto', 'Bus B feed tripped on overload'); }
-    if (held('olD', ld > 74, 1, dt)) { c.dgBrk = false; s.tmr.olD = 0; s.ev.push('breaker'); note('auto', 'Diesel breaker tripped on overload'); }
+    // In Rookie a motor can finish starting before an overload opens the feed.
+    const overloadDelay = rookie ? 2.5 : 1;
+    if (held('olA', la > 105, overloadDelay, dt)) { c.brkA = false; s.tmr.lockA = 6; s.tmr.olA = 0; s.ev.push('breaker'); note('auto', 'Bus A feed tripped on overload'); }
+    if (held('olB', lb > 105, overloadDelay, dt)) { c.brkB = false; s.tmr.lockB = 6; s.tmr.olB = 0; s.ev.push('breaker'); note('auto', 'Bus B feed tripped on overload'); }
+    if (held('olD', ld > 74, overloadDelay, dt)) { c.dgBrk = false; s.tmr.olD = 0; s.ev.push('breaker'); note('auto', 'Diesel breaker tripped on overload'); }
     const wasA = s.busA, wasB = s.busB;
     s.busA = c.brkA || c.dgBrk || (c.tie && c.brkB); s.busB = c.brkB || (c.tie && (c.brkA || c.dgBrk));
     if (wasA && !s.busA) { s.ev.push('dark'); note('auto', 'Bus A dead'); } if (wasB && !s.busB) { s.ev.push('dark'); note('auto', 'Bus B dead'); }
@@ -197,7 +205,7 @@ export function createSim(seed = 1, mode = 'night') {
 
     // slow faults
     for (const k of ['foulA', 'foulB']) { if (s.f[k]) s[k] = Math.min(.95, s[k] + .03 * dt);
-      const p = k === 'foulA' ? 'A' : 'B'; if (held('fl' + p, c['flush' + p] && !m['cw' + p].on && s[k] > 0, 3.5, dt)) { s[k] = 0; s.f[k] = 0; note('act', `Strainer ${p} flushed clean`); s.ev.push('start'); } }
+      const p = k === 'foulA' ? 'A' : 'B'; if (held('fl' + p, c['flush' + p] && !m['cw' + p].on && s[k] > 0, 3.5 * s.pace, dt)) { s[k] = 0; s.f[k] = 0; note('act', `Strainer ${p} flushed clean`); s.ev.push('start'); } }
     if (s.f.cool) s.coolEff = Math.max(.55, s.coolEff - .02 * dt);
 
     // fire
@@ -206,7 +214,8 @@ export function createSim(seed = 1, mode = 'night') {
     if (s.flame && (c.fuel < .05 || held('fo', s.lambda < .5, 2, dt))) { s.flame = false; note('auto', 'Flame lost'); s.ev.push('whoof'); }
     const burned = s.flame ? Math.min(c.fuel, s.air / 1.02) : 0;
     s.pool = Math.max(0, s.pool + (c.fuel - burned) * .15 * dt - (s.lambda > 1.1 ? .02 + s.air * .06 : 0) * dt);
-    if (s.pool >= 1) { if (s.flame) return end('boom'); s.pool = 1; }
+    const poolLimit = rookie ? 1.6 : 1;
+    if (s.pool >= poolLimit) { if (s.flame) return end('boom'); s.pool = poolLimit; }
     const eff = 1 - .3 * clamp(s.lambda - 1.45, 0, .5);
     s.Q = lag(s.Q, burned * eff, 6, dt);
     s.o2 = lag(s.o2, s.lambda > 1 ? clamp((1 - 1 / s.lambda) * 21, 0, 21) : 0, 1.5, dt);
@@ -218,7 +227,7 @@ export function createSim(seed = 1, mode = 'night') {
     const rf = real ? .5 * s.P : 0;
     s.thr = lag(s.thr, s.latched ? c.throttle : 0, .5, dt); s.flow = s.thr * s.P;
     const p0 = s.P; s.P = Math.max(.02, s.P + (s.Q - s.flow - rf) * .03 * dt); s.dP = (s.P - p0) / dt;
-    if (s.P > 1.35) return end('burst');
+    if (s.P > (rookie ? 1.48 : 1.35)) return end('burst');
     s.tail = lag(s.tail, real ? 620 : 180, real ? 4 : 22, dt);
 
     // drum
@@ -230,8 +239,8 @@ export function createSim(seed = 1, mode = 'night') {
     if (s.f.stuck) { s.f.stuck.v += clamp(s.f.stuck.to - s.f.stuck.v, -1.2 * dt, 1.2 * dt); s.ch1 = s.f.stuck.v; } else s.ch1 = s.L + s.swell + jit;
     s.lvl = c.lvlSel === 1 ? s.ch1 : s.ch2;
     if (c.feedAuto) { const want = cap > 0 ? s.flow / Math.min(1.25, cap) - s.lvl * .05 : 1; c.feedV = clamp(c.feedV + clamp(want - c.feedV, -.15 * dt, .15 * dt), 0, 1); }
-    if (held('dry', s.L < -14 && s.Q > .08, 4, dt)) return end('dry');
-    if (held('wet', s.L > 14 && s.flow > .05, 5, dt)) return end('water');
+    if (held('dry', s.L < -14 && s.Q > .08, rookie ? 12 : 4, dt)) return end('dry');
+    if (held('wet', s.L > 14 && s.flow > .05, rookie ? 12 : 5, dt)) return end('water');
 
     // condenser
     const cw = .5 * m.cwA.on * (1 - s.foulA) + .5 * m.cwB.on * (1 - s.foulB);
@@ -256,11 +265,11 @@ export function createSim(seed = 1, mode = 'night') {
     s.shock = Math.max(0, s.shock - 1.2 * dt);
     s.vib = lag(s.vib, 1.5 + s.shock + clamp((150 - s.tb) / 6, 0, 4) * (s.rpm > 600) + (s.L > 11 ? 4 : 0) + clamp((s.tb - 225) / 8, 0, 6), .6, dt);
     if (held('vib', s.vib > 9, 8, dt)) tripTurbine('vibration');
-    if (s.tb > 268 && s.rpm > 300) return end('bearing');
+    if (s.tb > (rookie ? 302 : 268) && s.rpm > 300) return end('bearing');
 
     // city
     const ratio = s.mw / Math.max(1, s.order);
-    if (held('shed', ratio < s.lit / 6 - .12, 9, dt) && s.lit > 0) { s.lit--; s.tmr.shed = 0; s.ev.push('district'); note('city', `${FEEDERS[s.lit]} lost power`); }
+    if (held('shed', ratio < s.lit / 6 - .12, rookie ? 18 : 9, dt) && s.lit > 0) { s.lit--; s.tmr.shed = 0; s.ev.push('district'); note('city', `${FEEDERS[s.lit]} lost power`); }
     if (held('back', s.lit < 6 && ratio > (s.lit + 1) / 6 - .06, 11, dt)) { s.lit++; s.tmr.back = 0; note('city', `${FEEDERS[s.lit - 1]} back on`); }
     s.cityT += s.lit / 6 * dt; s.mwh += s.mw * dt; if (Math.abs(ratio - 1) < .06) s.onOrder += dt;
 

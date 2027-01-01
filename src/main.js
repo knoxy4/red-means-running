@@ -5,6 +5,7 @@ import { SECTIONS, ALL } from './layout.js';
 import { loadFinishes } from './art.js';
 import { buildBoard, yawOf, STEP } from './board.js';
 import { makeAudio } from './audio.js';
+import { makeRadio } from './radio.js';
 import { PAGES, TABS } from './manual.js';
 
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer:coarse)').matches, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -22,8 +23,9 @@ const view = { yaw: 0, pitch: -.067, lean: 0, tyaw: 0, tpitch: -.067, tlean: 0, 
 const YMAX = yawOf(4) + .12;
 
 // ---------- controls ----------
+const readingPause = () => sim.mode === 'rookie' && book.on;
 const stepN = () => Math.round(sim.t / DT);
-function act(id, v) { if (!playing || paused || sim.over) return false; if (id === 'test') { B.st.test = 2.2; audio.play('click'); press(id); return true; } hist.push([stepN(), id, v]); const ok = sim.act(id, v); if (!ok) { const p = B.parts[id]; if (p) p.kick = -.45; } press(id); return ok; }
+function act(id, v) { if (!playing || paused || readingPause() || sim.over) return false; if (id === 'test') { if (sim.mode === 'rookie') radio.lampTest(); B.st.test = 2.2; audio.play('click'); press(id); return true; } hist.push([stepN(), id, v]); const ok = sim.act(id, v); if (!ok) { const p = B.parts[id]; if (p) p.kick = -.45; } press(id); return ok; }
 const press = id => { const p = B.parts[id]; if (p && p.b) p.press = 1; };
 const val = id => sim.c[id];
 function use(id) {                                    // a plain click
@@ -49,7 +51,7 @@ function wakeHUD() {
   fadeHUD = setTimeout(() => document.body.classList.add('immersive'), 3800);
 }
 for (const event of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(event, wakeHUD, { passive: true });
-cv.addEventListener('pointerdown', e => { if (!playing || paused) return; cv.setPointerCapture(e.pointerId); px = e.clientX; py = e.clientY; pts.set(e.pointerId, [px, py]); if (pts.size > 1) { drag = null; return; }
+cv.addEventListener('pointerdown', e => { if (!playing || paused || readingPause()) return; cv.setPointerCapture(e.pointerId); px = e.clientX; py = e.clientY; pts.set(e.pointerId, [px, py]); if (pts.size > 1) { drag = null; return; }
   const id = e.button === 0 ? pickAt(px, py) : null, c = NAME[id]; drag = { id, x: px, y: py, sx: px, sy: py, kind: !id ? 'look' : c?.type === 'lever' || c?.type === 'knob' ? 'move' : c?.type === 'hold' ? 'hold' : 'tap', from: id && val(id) };
   if (drag.kind === 'hold') { act(id, true); B.parts[id].down = true; audio.play('click'); } });
 cv.addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; const o = pts.get(e.pointerId);
@@ -60,11 +62,16 @@ cv.addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; const 
   if (drag.kind === 'move') { act(drag.id, val(drag.id) + (NAME[drag.id].type === 'knob' ? dx * .6 - dy : -dy) / 230); tipAt(drag.id); } });
 const up = e => { pts.delete(e.pointerId); if (!drag) return; const d = drag; drag = null; if (d.kind === 'hold') { act(d.id, false); B.parts[d.id].down = false; } if (d.kind === 'tap' && e.type === 'pointerup' && d.id) use(d.id); };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('contextmenu', e => e.preventDefault());
-cv.addEventListener('wheel', e => { e.preventDefault(); if (!playing || paused) return; const c = NAME[hover]; const d = clamp(e.deltaY, -120, 120); if (c && (c.type === 'lever' || c.type === 'knob')) { act(hover, val(hover) - d * .0000834); tipAt(hover); } else view.tlean = clamp(view.tlean - d * .0022, 0, 1); }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (!playing || paused || readingPause()) return; const c = NAME[hover]; const d = clamp(e.deltaY, -120, 120); if (c && (c.type === 'lever' || c.type === 'knob')) { act(hover, val(hover) - d * .0000834); tipAt(hover); } else view.tlean = clamp(view.tlean - d * .0022, 0, 1); }, { passive: false });
 
 const goto = i => { view.tyaw = yawOf(i); };
 addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.toLowerCase(); if (!playing) return; if (e.target.closest?.('button') && (k === ' ' || k === 'enter')) { if (k === ' ') e.target.blur(); else return; }
-  if (k === 'p') return pause(!paused); if (paused) return; if (k === 'm' || k === 'tab') { e.preventDefault(); return openBook(!book.on); } if (k === 'escape') return openBook(false);
+  if (readingPause() && ['m', 'tab', 'escape'].includes(k)) { e.preventDefault(); return openBook(false); }
+  if (k === 'p') return pause(!paused);
+  if (paused) return;
+  if (k === 'm' || k === 'tab') { e.preventDefault(); return openBook(!book.on); }
+  if (k === 'escape') return openBook(false);
+  if (readingPause() && !['arrowleft','arrowright'].includes(k)) return;
   if (k === ' ') { e.preventDefault(); act('ack'); return; } if (book.on && (k === 'arrowleft' || k === 'arrowright')) { e.preventDefault(); return turn(k === 'arrowleft' ? -1 : 1); }
   if ('12345'.includes(k)) return goto(+k - 1); key[k] = 1; if (k.startsWith('arrow')) e.preventDefault(); });
 addEventListener('keyup', e => { key[e.key.toLowerCase()] = 0; }); addEventListener('blur', () => { for (const k in key) key[k] = 0; });
@@ -73,26 +80,71 @@ addEventListener('keyup', e => { key[e.key.toLowerCase()] = 0; }); addEventListe
 const book = { on: false, p: 0 }, wide = () => innerWidth > 860;
 function show(p) { const n = wide() ? 2 : 1; book.p = clamp(n === 2 ? p - p % 2 : p, 0, PAGES.length - 1); for (let i = 0; i < 2; i++) { const q = book.p + i, el = $('p' + i); el.innerHTML = PAGES[q] ? PAGES[q] + `<span class="no">${q ? 'Page ' + q : ''}</span>` : ''; el.scrollTop = 0; } [...$('tabs').children].forEach((b, i) => b.classList.toggle('on', book.p + n - 1 >= TABS[i][1] && book.p + n - 1 < (TABS[i + 1]?.[1] ?? 99))); }
 const turn = d => { show(book.p + d * (wide() ? 2 : 1)); audio.play('page'); };
-function openBook(v) { if (book.on === v || !playing) return; book.on = v; $('book').classList.toggle('on', v); document.body.classList.toggle('reading', v); $('man').textContent = v ? 'Close manual' : 'Manual'; audio.play('page'); if (v) show(book.p); }
+function openBook(v) {
+  if (book.on === v || !playing) return;
+  if (v && sim.mode === 'rookie') {
+    releaseControls();
+    radio.reset();
+  }
+  book.on = v;
+  $('shut').textContent = readingPause() && !paused ? 'Resume shift' : 'Close';
+  $('book').classList.toggle('on', v);
+  document.body.classList.toggle('reading', v);
+  $('man').textContent = v ? 'Close manual' : 'Manual';
+  audio.play('page');
+  if (v) show(book.p);
+}
 $('tabs').innerHTML = TABS.map(t => `<button data-p="${t[1]}">${t[0]}</button>`).join(''); $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) { show(+b.dataset.p); audio.play('page'); } };
 $('prev').onclick = () => turn(-1); $('next').onclick = () => turn(1); $('shut').onclick = () => openBook(false); $('man').onclick = () => openBook(!book.on);
 
 // ---------- hud ----------
 $('st').innerHTML = SECTIONS.map((q, i) => `<button data-i="${i}" title="${q.name}">${['Elec', 'Feed', 'Boiler', 'Turb', 'Grid'][i]}</button>`).join(''); $('st').onclick = e => { const b = e.target.closest('button'); if (b) goto(+b.dataset.i); };
-$('lean').onclick = () => { view.tlean = view.tlean > .5 ? 0 : 1; }; let mute = false; $('snd').onclick = () => { mute = !mute; audio.mute(mute); $('snd').textContent = mute ? 'Sound off' : 'Sound on'; }; $('pau').onclick = () => pause(!paused);
-function pause(v) { paused = v; $('pau').textContent = v ? 'Resume' : 'Pause'; if (v) { audio.hush(); caption('Paused', 'The plant is stopped too.', 1e9); } else capT = 0; }
+const radio = makeRadio(B, cam, view, audio);
+function releaseControls() {
+  if (drag?.kind === 'hold') {
+    act(drag.id, false);
+    B.parts[drag.id].down = false;
+  }
+  drag = null;
+  pts.clear();
+  for (const k in key) key[k] = 0;
+}
+$('lean').onclick = () => { view.tlean = view.tlean > .5 ? 0 : 1; }; let mute = false; $('snd').onclick = () => { mute = !mute; audio.mute(mute); if (mute) radio.stop(); $('snd').textContent = mute ? 'Sound off' : 'Sound on'; }; $('pau').onclick = () => pause(!paused);
+function pause(v) {
+  if (v && sim.mode === 'rookie') { releaseControls(); radio.reset(); }
+  paused = v;
+  if (readingPause()) $('shut').textContent = v ? 'Close' : 'Resume shift';
+  $('pau').textContent = v ? 'Resume' : 'Pause';
+  if (v) { audio.hush(); caption('Paused', 'The plant is stopped too.', 1e9); }
+  else { capT = 0; $('cap').classList.remove('on'); }
+}
 let capT = 0; function caption(who, msg, sec = 7) { const c = $('cap'); c.replaceChildren(Object.assign(document.createElement('b'), { textContent: who + '  ' }), msg); c.classList.add('on'); capT = now + sec; }
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !sim.over) pause(true); });
 
 // ---------- shift ----------
 const HINT = { strainer: 'EP-7, Vacuum tab', cooler: 'EP-6, Turbine tab', fan: 'EP-3, Fire tab', 'feed pump': 'EP-2, Feed tab', level: 'EP-10, Feed tab', transformer: 'EP-1, Power tab' };
-function begin(mode, sd, replay) { seed = sd || Math.floor(1000 + Math.random() * 9000); sim = createSim(seed, mode); hist = []; callN = logN = 0; hints = []; endAt = 0; playing = true; paused = false; $('pau').textContent = 'Pause'; acc = 0; Object.assign(view, { tyaw: 0, tpitch: -.067, tlean: 0 }); wakeHUD(); document.body.classList.remove('idle'); $('start').classList.remove('on'); $('end').classList.remove('on');
+const modeName = { night: 'Veteran', practice: 'Practice', rookie: 'Rookie' };
+function begin(mode, sd, replay) {
+  releaseControls();
+  radio.begin();
+  openBookOff();
+  book.p = 0;
+  document.body.classList.toggle('training', mode === 'rookie');
+  $('cap').classList.remove('on'); capT = 0;
+  B.st.test = 0;
+  seed = sd || Math.floor(1000 + Math.random() * 9000); sim = createSim(seed, mode); hist = []; callN = logN = 0; hints = []; endAt = 0; playing = true; paused = false; $('pau').textContent = 'Pause'; acc = 0; Object.assign(view, { tyaw: 0, tpitch: -.067, tlean: 0 }); wakeHUD(); document.body.classList.remove('idle'); $('start').classList.remove('on'); $('end').classList.remove('on');
   if (replay) { for (const [n, id, v] of replay.h) { while (stepN() < n && !sim.over) sim.step(DT); hist.push([n, id, v]); sim.act(id, v); } while (stepN() < replay.n && !sim.over) sim.step(DT); sim.ev.length = 0; callN = sim.calls.length; logN = sim.log.length; pause(true); }
-  else caption('Dot', 'She is yours. 300 megawatts, everything steady.', 6); }
+  else if (mode !== 'rookie') caption('Dot', 'She is yours. 300 megawatts, everything steady.', 6); }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { audio.start(); begin(b.dataset.go); });
-$('again').onclick = () => begin(sim.mode, seed); $('fresh').onclick = () => begin('night'); $('prac').onclick = () => begin('practice');
-function finish() { playing = false; openBookOff(); const g = grade(sim), [t, d, ok] = ENDS[sim.over], kept = Math.round(g.kept * 100); document.body.classList.add('idle'); $('et').textContent = t; $('es').textContent = d; if (sim.mode === 'night' && kept > best.get()) best.set(kept);
-  const cell = (a, b) => `<div><b>${a}</b>${b}</div>`; $('en').innerHTML = cell(kept + '%', 'city kept lit') + cell(Math.round(g.order * 100) + '%', 'on load order') + cell(clock(sim.t), ok && sim.over === 'relief' ? 'handed over' : 'ended') + cell(sim.log.filter(l => l.k === 'alarm').length, 'alarms') + (best.get() ? cell(best.get() + '%', 'best night') : '');
+$('again').onclick = () => begin(sim.mode, seed); $('fresh').onclick = () => begin(sim.mode);
+$('choose').onclick = () => {
+  $('end').classList.remove('on');
+  $('start').classList.add('on');
+  document.body.classList.remove('training');
+  sim = createSim(1, 'quiet');
+};
+function finish() { radio.reset(); playing = false; openBookOff(); const g = grade(sim), [t, d, ok] = ENDS[sim.over], kept = Math.round(g.kept * 100); document.body.classList.add('idle'); $('et').textContent = t; $('es').textContent = modeName[sim.mode] + ' shift · ' + d; if (sim.mode === 'night' && kept > best.get()) best.set(kept);
+  const cell = (a, b) => `<div><b>${a}</b>${b}</div>`; $('en').innerHTML = cell(kept + '%', 'city kept lit') + cell(Math.round(g.order * 100) + '%', 'on load order') + cell(clock(sim.t), ok && sim.over === 'relief' ? 'handed over' : 'ended') + cell(sim.log.filter(l => l.k === 'alarm').length, 'alarms') + (sim.mode === 'night' && best.get() ? cell(best.get() + '%', 'best veteran') : '');
   $('logs').replaceChildren(...sim.log.filter(l => l.k !== 'alarm').map(l => { const r = document.createElement('div'); r.className = l.k; const a = document.createElement('span'), b = document.createElement('span'); a.textContent = clock(l.t); b.textContent = (l.k === 'act' ? 'You: ' : '') + l.msg; r.append(a, b); return r; })); $('end').classList.add('on'); $('logs').scrollTop = 0; $('end').scrollTop = 0; }
 function openBookOff() { book.on = false; $('book').classList.remove('on'); document.body.classList.remove('reading'); $('man').textContent = 'Manual'; }
 
@@ -114,22 +166,32 @@ function pump() { for (const e of sim.ev) { audio.play(e); if (SH[e]) view.shake
   while (logN < sim.log.length) { const l = sim.log[logN++]; if (sim.mode === 'practice' && l.k === 'fault') { const h = Object.keys(HINT).find(k => l.msg.toLowerCase().includes(k)); if (h) hints.push({ t: sim.t + 9, m: `${l.msg}. Manual, ${HINT[h]}.` }); } }
   while (hints.length && sim.t >= hints[0].t) caption('Dot', hints.shift().m, 14); }
 export function frame(dt) { now += dt;
-  if (playing && !paused && !sim.over) { acc = Math.min(acc + dt, .5); while (acc >= DT) { acc -= DT; sim.step(DT); } pump(); if (sim.over) endAt = now + (sim.over === 'relief' ? 1.2 : 3.2); }
+  if (playing && !paused && !readingPause() && !sim.over) { acc = Math.min(acc + dt * sim.pace, .5); while (acc >= DT) { acc -= DT; sim.step(DT); } pump(); }
   else if (!playing && !sim.over) { sim.step(dt); sim.ev.length = 0; if (sim.t > SHIFT - 5) sim = createSim(1, 'quiet'); }
+  // A guarded trip or bad relight can end the shift between simulation steps.
+  if (playing && sim.over && !endAt) {
+    pump();
+    endAt = now + (sim.over === 'relief' ? 1.2 : 3.2);
+  }
   if (playing && sim.over && endAt && now > endAt) { endAt = 0; finish(); }
   const k = dt * (1.5 - view.lean * .5); if (!book.on) { if (key.a || key.arrowleft) view.tyaw -= k; if (key.d || key.arrowright) view.tyaw += k; if (key.arrowup) view.tpitch += k * .6; if (key.arrowdown) view.tpitch -= k * .6; if (key.w) view.tlean += dt * 2.2; if (key.s) view.tlean -= dt * 2.2; }
   view.tyaw = clamp(view.tyaw, -YMAX, YMAX); view.tpitch = clamp(view.tpitch, -.85, .42); view.tlean = clamp(view.tlean, 0, 1); if (!playing && !sim.over) { view.tyaw = (calm ? 0 : Math.sin(now * .07) * .12) - .34; view.tlean = .15; view.tpitch = .023; }
   const m = 1 - Math.exp(-dt * 9); view.yaw += (view.tyaw - view.yaw) * m; view.pitch += (view.tpitch - view.pitch) * m; view.lean += (view.tlean - view.lean) * m; view.shake *= Math.exp(-dt * 2.6);
   const q = calm ? 0 : view.shake * .02 + Math.max(0, sim.vib - 4) * .0006, sx = (Math.random() - .5) * q, sy = (Math.random() - .5) * q, l = view.lean * 1.52;
   cam.position.set(Math.sin(view.yaw) * l + sx, 1.613 - view.lean * .112 + sy, -Math.cos(view.yaw) * l); cam.rotation.set(view.pitch - view.lean * .25 + sy, -view.yaw + sx, 0, 'YXZ');
-  B.update(sim, dt, now, calm); audio.frame(sim, now, book.on); if (paused || !playing && !sim.over) audio.hush();
+  B.update(sim, dt, now, calm); audio.frame(sim, now, book.on); if (paused || readingPause() || !playing && !sim.over) audio.hush();
   // hover label and side glow
-  if (playing && !drag && !touch && !book.on) { const id = pickAt(px, py); if (id !== hover) { hover = id; cv.style.cursor = id ? 'pointer' : 'grab'; tipHold = 0; } if (id && now > tipHold) tipAt(id); } if ((!hover && !drag && now > tipHold) || (touch && !drag && now > tipHold) || book.on) $('tip').style.opacity = 0;
+  if (playing && !drag && !touch && !book.on) { const id = cv.matches(':hover') ? pickAt(px, py) : null; if (id !== hover) { hover = id; cv.style.cursor = id ? 'pointer' : 'grab'; tipHold = 0; } if (id && now > tipHold) tipAt(id); } if ((!hover && !drag && now > tipHold) || (touch && !drag && now > tipHold) || book.on) $('tip').style.opacity = 0;
   if (playing) { const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect); let L = 0, R = 0; for (const id in B.tiles) if (sim.al[id].st === 1) { const d = yawOf(B.tiles[id].sec) - view.yaw, lv = B.tiles[id].red ? 2 : 1; if (d < -half * .92) L = Math.max(L, lv); if (d > half * .92) R = Math.max(R, lv); } const pulse = .45 + .4 * Math.sin(now * 8); for (const [e, v] of [['eL', L], ['eR', R]]) { $(e).style.opacity = v ? pulse : 0; $(e).classList.toggle('red', v === 2); }
     const near = Math.round(view.yaw / STEP) + 2; [...$('st').children].forEach((b, i) => b.classList.toggle('on', i === near)); }
   if (capT && now > capT || (!paused && capT > 1e8)) { $('cap').classList.remove('on'); capT = 0; }
-  renderer.render(B.scene, cam); }
-if (touch) $('keys').innerHTML = [['Look', 'Drag the board, or tap a panel name'], ['Lean in', 'Pinch, or the Lean in button'], ['Switches', 'Tap'], ['Levers, knobs', 'Drag up or down'], ['Flush', 'Press and hold'], ['Manual', 'The plant does not stop while you read']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+  renderer.render(B.scene, cam);
+  if (playing && sim.mode === 'rookie' && !paused && !book.on) {
+    if (sim.over) radio.reset();
+    else radio.update(sim, mute, drag?.kind === 'move' ? drag.id : null);
+  }
+}
+if (touch) $('keys').innerHTML = [['Look', 'Drag the board, or tap a panel name'], ['Lean in', 'Pinch, or the Lean in button'], ['Switches', 'Tap'], ['Levers, knobs', 'Drag up or down'], ['Flush', 'Press and hold'], ['Manual', 'Rookie pauses while you read']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
 let auto = !new URLSearchParams(location.search).has('hold');
 function loop(t) { const dt = Math.min(.1, (t - last) / 1000 || .016); last = t; if (auto) frame(dt); requestAnimationFrame(loop); }
 document.body.classList.add('idle'); $('load').remove(); frame(.016); requestAnimationFrame(loop);

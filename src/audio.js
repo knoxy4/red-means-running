@@ -14,6 +14,7 @@ export function makeAudio() {
   const burst = (type, f0, f1, dur, vol, q = 1) => { if (!ac) return; const t = ac.currentTime, g = gain(0), x = filt(type, f0, q, g), s = ac.createBufferSource(); s.buffer = A.nz; s.connect(x); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + dur); x.frequency.setValueAtTime(f0, t); x.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); s.start(t, Math.random()); s.stop(t + dur + .05); };
   const tone = (type, f0, f1, dur, vol, at = 0) => { if (!ac) return; const t = ac.currentTime + at, g = gain(0), o = ac.createOscillator(); o.type = type; o.connect(g); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .006); g.gain.exponentialRampToValueAtTime(.0008, t + dur); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); o.start(t); o.stop(t + dur + .05); };
   const E = {
+    radio: () => { burst('bandpass', 1850, 1100, .14, .12, 2); tone('sine', 920, 920, .065, .035, .045); },
     click: () => burst('bandpass', 2600, 1500, .05, .5, 2), clunk: () => { burst('bandpass', 900, 300, .1, .9, 1.5); tone('sine', 150, 60, .12, .35); },
     refuse: () => { burst('bandpass', 500, 200, .12, 1, 1); tone('square', 95, 70, .16, .16); }, start: () => { burst('bandpass', 900, 300, .1, .8); tone('sawtooth', 40, 118, 1.3, .1); },
     breaker: () => { burst('lowpass', 2600, 90, .4, 1.6); tone('sine', 95, 32, .4, .7); }, dark: () => tone('sawtooth', 118, 24, 1.6, .16),

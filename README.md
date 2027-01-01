@@ -26,9 +26,9 @@
 
 **Red Means Running** is a first-person 3D control room game for the browser. You have the night shift on Unit 3, a steam plant from the 1970s. It's you, a wraparound board, and a binder.
 
-Keep the city lit from 2200 to 0600. Keep the boiler in one piece. It takes ten minutes, and about three if you walk away.
+Keep the city lit from 2200 to 0600. Keep the boiler in one piece. A Veteran shift takes ten minutes. Rookie gives you twenty.
 
-> The board is too wide to see all at once. The manual covers your eyes while you read it. The plant doesn't pause for either one.
+> The board is too wide to see all at once. The manual covers your eyes while you read it. On Veteran, the plant keeps running the whole time.
 
 <p align="center">
   <img src="docs/media/trap.gif" alt="A feed pump dies. The player follows the typed manual and starts the spare. Its starting current trips the whole bus, and the oil pump, a fan and a circulating pump go down with it." width="800">
@@ -81,7 +81,13 @@ Every procedure in the binder is run against the simulation by `npm test`, **inc
 
 **[knoxy4.github.io/red-means-running](https://knoxy4.github.io/red-means-running/)**. Nothing to install. Turn the sound on.
 
-Start with **Practice night**, which breaks one thing at a time and tells you which page to turn to.
+| Shift | Time | What to expect |
+| --- | --- | --- |
+| **Rookie** | 20 min | Half speed, extra recovery time and step-by-step radio calls from Dot. Opening the manual pauses the shift. |
+| **Veteran** | 10 min | The original night with overlapping failures. The clock keeps running while you read. Your previous best score counts here. |
+| **Practice** | 10 min | Rehearse a sequence of faults at full speed with hints about which manual page to read. |
+
+Start with **Rookie**. Press **Find** to face the control Dot has highlighted in gold. You still operate it yourself. Radio calls are captioned, with spoken directions when sound is on and the browser has a local English voice.
 
 ### Run it yourself
 
@@ -175,10 +181,13 @@ The bots read the plant's numbers directly, and they never misread a dial or pan
 | [`src/rain.js`](src/rain.js) | Renders rain, refraction and reflected lights on the windows |
 | [`src/desk.js`](src/desk.js) | Builds the phone, work lamp and shift log |
 | [`assets/`](assets/) | Generated textures for the skyline, enamel, service wall and desk materials |
-| [`src/audio.js`](src/audio.js) | Every sound, synthesized. There are no audio files either |
+| [`src/rookie.js`](src/rookie.js) | Picks Dot’s next instruction from live readings and control positions |
+| [`src/radio.js`](src/radio.js) | Displays and voices instructions and points to the matching control |
+| [`src/audio.js`](src/audio.js) | Synthesizes plant sounds and radio cues |
 | [`src/manual.js`](src/manual.js) | The binder, typed and pencilled |
 | [`src/main.js`](src/main.js) | Camera, controls, and the start and end sheets |
 | [`tests/manual.test.mjs`](tests/manual.test.mjs) | Runs every emergency procedure against the plant: `npm test` |
+| [`tests/rookie.test.mjs`](tests/rookie.test.mjs) | Tests the training pace, recovery time and full guided shifts |
 | [`tools/bots.mjs`](tools/bots.mjs) | The night shift, without people: `npm run bots` |
 
 ## Parked
