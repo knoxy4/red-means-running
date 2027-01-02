@@ -4,8 +4,8 @@ import { PSI, INHG } from './sim.js';
 
 export const W = 2.08, UP = .95, BENCH = .57;
 const G = '#5f8f5a', A = '#d9a127', R = '#b8321f';
-const mot = k => s => ({ r: s.m[k].on, g: !s.m[k].on, a: s.m[k].lock > 0 });
-const brk = k => s => ({ r: s.c[k], g: !s.c[k] });
+const mot = k => s => ({ r: s.m[k].on, g: !s.m[k].on, a: s.m[k].lock > 0 || s.m[k].rush > 0 });
+const brk = k => s => ({ r: s.c[k], g: !s.c[k], a: s.tmr['lock' + k.slice(-1)] > 0 });
 
 export const SECTIONS = [
   { id: 'E', name: 'Electrical', gauges: [
@@ -14,7 +14,7 @@ export const SECTIONS = [
     { id: 'gd', label: 'DIESEL SPEED', unit: 'RPM', u: .2, v: .66, r: .125, min: 0, max: 1200, big: 300, small: 100, bands: [[850, 950, G], [1050, 1200, R]], get: s => s.dgRpm },
     { id: 'gt', label: 'STATION BATTERY', unit: '% CHARGE', u: .62, v: .66, r: .125, min: 0, max: 100, big: 25, small: 5, bands: [[0, 35, R], [60, 100, G]], get: s => s.batt },
   ], controls: [
-    { id: 'dg', type: 'sw', label: 'DIESEL', u: -.7, v: .31, off: 'STOP', on: 'RUN', lamps: s => ({ r: s.dgRpm > 850, g: s.dgRpm < 5, a: s.dgRpm >= 5 && s.dgRpm <= 850 }) },
+    { id: 'dg', type: 'sw', label: 'DIESEL', u: -.7, v: .31, off: 'STOP', on: 'RUN', lamps: s => ({ r: s.dgRpm >= 850, g: s.dgRpm < 5, a: s.dgRpm >= 5 && s.dgRpm < 850 }) },
     { id: 'dgBrk', type: 'sw', label: 'DIESEL TO BUS A', u: -.38, v: .31, off: 'OPEN', on: 'CLOSE', lamps: brk('dgBrk') },
     { id: 'brkA', type: 'sw', label: 'BUS A FEED', u: -.04, v: .31, off: 'OPEN', on: 'CLOSE', lamps: brk('brkA') },
     { id: 'tie', type: 'sw', label: 'BUS TIE', u: .3, v: .31, off: 'OPEN', on: 'CLOSE', lamps: brk('tie') },

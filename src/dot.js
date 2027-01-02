@@ -13,7 +13,7 @@ function recording(path, clips) {
 
 // One channel. Plant calls have priority. While Dispatch is on the line, keep
 // replacing Dot's pending instruction as the player moves between controls.
-export function makeChannel() {
+export function makeChannel(caption) {
   const dot = recording('../assets/dot.mp3', calls);
   const crew = recording('../assets/crew.mp3', crewCalls);
   const incoming = [];
@@ -27,6 +27,7 @@ export function makeChannel() {
       current.volume.gain.setTargetAtTime(0, now, .008);
       source.stop(now + .04);
     }
+    if (current?.shown) caption(null);
     current = null;
   }
 
@@ -36,10 +37,10 @@ export function makeChannel() {
     if (!item) return;
     if (item === guide) guide = null;
     current = item;
-    item.caption?.();
     const { bank, id, output, fallback } = item;
-    const context = output.context;
-    const ready = bank.decode(context);
+    const [start, duration, words] = bank.clips[id];
+    const context = output?.context;
+    const ready = context && bank.decode(context);
     const finish = () => {
       if (current !== item) return;
       current = null;
@@ -48,7 +49,13 @@ export function makeChannel() {
     pending = setTimeout(async () => {
       const buffer = await ready;
       if (current !== item) return;
-      if (!buffer) { fallback(); finish(); return; }
+      item.shown = true;
+      caption(item.who, words, duration + .7);
+      if (!buffer) {
+        if (context) fallback();
+        pending = setTimeout(finish, duration * 1000);
+        return;
+      }
       const source = context.createBufferSource(), volume = context.createGain();
       source.buffer = buffer;
       volume.gain.value = .93;
@@ -57,7 +64,7 @@ export function makeChannel() {
       item.source = source;
       item.volume = volume;
       source.onended = () => { volume.disconnect(); finish(); };
-      source.start(0, ...bank.clips[id]);
+      source.start(0, start, duration);
     }, id === 'clear' ? 850 : 95);
   }
 
@@ -70,13 +77,16 @@ export function makeChannel() {
     clearGuide,
     say(id, output, fallback) {
       clearGuide();
-      if (calls[id]) guide = { bank: dot, id, output, fallback };
+      if (calls[id]) guide = { who: 'Dot', bank: dot, id, output, fallback };
       next();
     },
-    receive(id, output, fallback, caption) {
-      if (!crewCalls[id]) { caption(); fallback(); return; }
-      if (current?.bank === dot) cancel();
-      incoming.push({ bank: crew, id, output, fallback, caption });
+    receive(id, output, fallback, who) {
+      if (!crewCalls[id]) return;
+      if (current?.bank === dot) {
+        guide = { bank: dot, id: current.id, output, fallback, who: 'Dot' };
+        cancel();
+      }
+      incoming.push({ bank: crew, id, output, fallback, who });
       next();
     },
     stop() { incoming.length = 0; guide = null; cancel(); },

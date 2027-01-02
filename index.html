@@ -4,20 +4,27 @@
 <meta charset="utf-8">
 <title>Red Means Running</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%231b201d'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%23f52e14' stroke='%23e2d5b5' stroke-width='2'/%3E%3Ccircle cx='13' cy='12' r='4' fill='%23ff9670'/%3E%3C/svg%3E">
-<meta name="description" content="A playable first-person 3D control room game. The player runs a 1970s steam power station for one night from a wraparound board of switches, levers, gauges and forty alarm windows, with guided Rookie shifts and full-speed Veteran nights. Seafoam green panels, city skyline through the window. Also: power plant simulator, control panel game, reactor-style sim.">
+<meta name="description" content="It’s 10 p.m. at Tallow Point. Take the night shift on Unit 3 and keep six neighborhoods on the grid until morning. A free browser game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&family=Caveat:wght@500;700&family=Courier+Prime:wght@400;700&display=swap">
 <script type="importmap">
 {"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
-  "./src/sim.js":"./src/sim.js?v=4",
-  "./src/board.js":"./src/board.js?v=4",
-  "./src/room.js":"./src/room.js?v=4",
-  "./src/desk.js":"./src/desk.js?v=4",
-  "./src/dot.js":"./src/dot.js?v=4",
-  "./src/audio.js":"./src/audio.js?v=4",
-  "./src/radio.js":"./src/radio.js?v=4",
-  "./src/rookie.js":"./src/rookie.js?v=3"
+  "./src/layout.js":"./src/layout.js?v=5",
+  "./src/art.js":"./src/art.js?v=5",
+  "./src/manual.js":"./src/manual.js?v=5",
+  "./src/calls.js":"./src/calls.js?v=5",
+  "./src/crew.js":"./src/crew.js?v=5",
+  "./src/pilots.js":"./src/pilots.js?v=5",
+  "./src/indicators.js":"./src/indicators.js?v=5",
+  "./src/sim.js":"./src/sim.js?v=5",
+  "./src/board.js":"./src/board.js?v=5",
+  "./src/room.js":"./src/room.js?v=5",
+  "./src/desk.js":"./src/desk.js?v=5",
+  "./src/dot.js":"./src/dot.js?v=5",
+  "./src/audio.js":"./src/audio.js?v=5",
+  "./src/radio.js":"./src/radio.js?v=5",
+  "./src/rookie.js":"./src/rookie.js?v=5"
 }}
 </script>
 <style>
@@ -62,6 +69,15 @@ body.immersive:not(.reading) #hud:not(:hover):not(:has(:focus-visible)){opacity:
 #find{flex:none;min-width:94px;background:#efc379;color:#20190e;border-color:#ffe5b2;text-shadow:none;padding:0 10px}
 #find:hover{background:#ffdb9e}
 #find:focus-visible{outline-color:#fff}
+#point{position:fixed;left:50%;transform:translateX(-50%);bottom:85px;width:min(512px,96vw);background:#1c2321f7;border:1px solid #8c826b;border-left:5px solid #ffd98c;box-shadow:0 4px 16px #0009;border-radius:4px;padding:8px 10px;display:flex;align-items:center;gap:8px;font:500 17px/1.22 'Barlow Condensed',sans-serif}
+#point[hidden],body.idle #point,body.reading #point{display:none}
+#point>div{flex:1}#pointTitle{color:#ffda87;letter-spacing:.02em}#pointStatus{color:#c6cabe;font-size:15px}
+#point button{padding:0 8px;min-width:36px}#point button:disabled{opacity:.55}
+#st button[data-alert]{position:relative}
+#st button[data-alert]::before{content:"";position:absolute;right:2px;top:2px;width:7px;height:7px;border-radius:50%;background:#ffac28;box-shadow:0 0 6px #fa0}
+#st button[data-alert="red"]::before{background:#ff3615;box-shadow:0 0 7px red}
+@media(max-width:760px){#point{bottom:130px;font-size:15px}}
+@media(max-height:480px){#point{bottom:70px;left:5px;transform:none;width:min(360px,95vw);padding:4px}}
 #radio:not([hidden])~#cap{font:500 17px/1.1 'Barlow Condensed',sans-serif;padding:7px 12px}
 #target{position:fixed;top:0;left:0;pointer-events:none;border:3px solid #ffdb70;border-radius:30%;box-shadow:0 0 0 2px #211300ad,inset 0 0 0 1px #301d05a8,0 0 15px 4px #ffbd278a}
 #target::before{content:"";position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);border:9px solid transparent;border-top:12px solid #ffe287;border-bottom:0;filter:drop-shadow(0 2px 2px #100900)}
@@ -82,13 +98,17 @@ body.idle #hud,body.idle #tip,body.idle .edge{display:none}
 <div id="target" hidden aria-hidden="true"></div>
 <div id="comms">
 <aside id="radio" hidden aria-label="Rookie radio">
-  <div><div class="channel"><button type="button" id="repeat" aria-label="Replay Dot’s radio call" title="Replay Dot’s radio call">Dot / Radio<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2v5h5M2.4 6A6 6 0 1 1 3 11"/></svg></button><span>Rookie &nbsp; · &nbsp; ½ speed</span></div>
+  <div><div class="channel"><button type="button" id="repeat" aria-label="Replay Dot’s radio call" title="Replay Dot’s radio call">Replay Dot<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2v5h5M2.4 6A6 6 0 1 1 3 11"/></svg></button><span>Next move &nbsp; · &nbsp; ½ speed</span></div>
   <div id="cue" role="status"></div></div>
   <button id="find" type="button" title="Look directly at the highlighted control"></button>
 </aside>
 <div id="cap" role="status"></div>
 </div>
 <div id="tip"></div>
+<aside id="point" hidden aria-label="Alarm window">
+  <div><b id="pointTitle"></b><div id="pointRead"></div><div id="pointStatus"></div></div>
+  <button id="single">Ack</button><button id="dismiss" aria-label="Close window">×</button>
+</aside>
 <div id="hud"><div id="st"></div><div><button id="lean">Lean in</button><button id="man">Manual</button><button id="snd">Sound on</button><button id="pau">Pause</button></div></div>
 
 <style>
@@ -163,17 +183,17 @@ dl.k{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:0;font:500 
 <div class="stock"></div>
 <div class="letterhead">Tallow Point &nbsp; / &nbsp; Unit 3 <span>Night shift &nbsp; 2200–0600</span></div>
 <h1><span>Red</span> Means Running</h1>
-<p>Keep the city lit and the boiler in one piece until the morning crew arrives.</p>
+<p>Dot’s leaving you Unit 3 at 300 megawatts. Keep the lights on till six.</p>
 <p class="pen">All quiet when I left it. Manual is on the stand. Don't trust the level gauge. &nbsp;Dot</p>
 <div id="shifts" role="group" aria-label="Choose your shift">
-<button class="rookie" data-go="rookie"><strong>Rookie</strong><small>20 min · Half speed</small><small>Dot guides you. Reading pauses the shift.</small></button>
-<button class="veteran" data-go="night"><strong>Veteran</strong><small>10 min · Full speed</small><small>The original night. The plant runs while you read.</small></button>
-<button class="practice" data-go="practice"><strong>Practice</strong><small>One fault at a time with manual hints</small></button>
+<button class="rookie" data-go="rookie"><strong>Rookie</strong><small>20 min · Half speed</small><small>Dot talks you through it. The manual pauses the clock.</small></button>
+<button class="veteran" data-go="night"><strong>Veteran</strong><small>10 min · Full speed</small><small>You’re on your own. The clock runs while you read.</small></button>
+<button class="practice" data-go="practice"><strong>Practice</strong><small>Dot calls out the page when something breaks.</small></button>
 </div>
-<dl class="k" id="keys"><dt>Look</dt><dd>Drag, or A and D. Keys 1 to 5 jump to a panel.</dd><dt>Lean in</dt><dd>W and S, or scroll on empty board</dd><dt>Levers, knobs</dt><dd>Drag up or down. Scroll for fine work.</dd><dt>M</dt><dd>Open or close the manual.</dd><dt>Space</dt><dd>Acknowledge alarms</dd><dt>P</dt><dd>Pause</dd></dl>
+<dl class="k" id="keys"><dt>Look</dt><dd>Drag, or A and D. Keys 1 to 5 jump to a panel.</dd><dt>Lean in</dt><dd>W and S, or scroll on empty board</dd><dt>Levers, knobs</dt><dd>Drag up or down. Scroll for fine work.</dd><dt>M</dt><dd>Open or close the manual.</dd><dt>Space</dt><dd>Acknowledge all. Click a window to check one.</dd><dt>P</dt><dd>Pause</dd></dl>
 </div></div>
-<div class="sheet" id="end"><div class="clip"><div class="stock"></div><h1 id="et"></h1><p id="es"></p><div class="big" id="en"></div><p style="margin-bottom:6px"><b>Incident report</b></p><div id="logs" tabindex="0"></div><div class="row"><button class="go" id="again">Same night again</button><button id="fresh" style="min-height:52px">New night</button><button id="choose" style="min-height:52px">Change mode</button></div></div></div>
+<div class="sheet" id="end"><div class="clip"><div class="stock"></div><h1 id="et"></h1><p id="es"></p><div class="big" id="en"></div><p style="margin-bottom:6px"><b>Shift log</b></p><div id="logs" tabindex="0"></div><div class="row"><button class="go" id="again">Replay shift</button><button id="fresh" style="min-height:52px">New night</button><button id="choose" style="min-height:52px">Change mode</button></div></div></div>
 <div id="load">Warming up the board</div>
-<script type="module" src="src/main.js?v=4"></script>
+<script type="module" src="src/main.js?v=5"></script>
 </body>
 </html>

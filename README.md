@@ -24,9 +24,9 @@
 
 ---
 
-**Red Means Running** is a first-person 3D control room game for the browser. You have the night shift on Unit 3, a steam plant from the 1970s. It's you, a wraparound board, and a binder.
+**Red Means Running** is a first-person 3D control room game for the browser. You have the night shift on Unit 3, a steam plant from the 1970s. Dot hands it over at 300 megawatts. Dispatch will call when they need the load changed.
 
-Keep the city lit from 2200 to 0600. Keep the boiler in one piece. A Veteran shift takes ten minutes. Rookie gives you twenty.
+Keep six city feeders powered from 2200 to 0600. A Veteran shift takes ten minutes. Rookie gives you twenty.
 
 > The board is too wide to see all at once. The manual covers your eyes while you read it. On Veteran, the plant keeps running the whole time.
 
@@ -50,7 +50,9 @@ Keep the city lit from 2200 to 0600. Keep the boiler in one piece. A Veteran shi
   <sub>All five panels unrolled. In the game they wrap around you, and you get about two at a time.</sub>
 </p>
 
-**32 controls. 21 gauges. 40 alarm windows.** Every one is wired to the simulation. There are no dummy switches.
+**32 controls. 21 gauges. 40 alarm windows.** Click an alarm window for its live reading, the time it came in and an individual **Ack**. Space acknowledges the whole board. Silence quiets the current alarms until a new one comes in.
+
+The bell goes with amber windows. The crane horn goes with red. A little bar under the first alarm stays on until you hit Reset. The 32 smaller status windows follow equipment and controls even after an alarm clears.
 
 The chart beside the drum level gauge traces steam flow in red and feedwater in blue. The shift log on the desk records the latest events. [See the board after a Bus B outage](docs/media/incident.jpg).
 
@@ -61,9 +63,9 @@ The name is the first thing you have to learn. On American power plant boards, a
 | | |
 |---|---|
 | **Your attention** | Five panels, one pair of eyes. An alarm off to your side is a glow at the edge of the screen. You still have to turn and look. |
-| **The cascade** | One pump failing is a problem. Ten alarms later it's a different problem. The first window to come in flashes *fast*, and it's the only one that tells you where it started. |
+| **The cascade** | Lose bus A and the main oil pump drops out with the fan and pumps. Check the first window before you chase the rest. |
 | **The gauges** | The drum level gauge can freeze while looking perfectly healthy. A live needle shivers. A dead one doesn't. |
-| **The way out** | The boiler trip is under a red cover. Press it and nobody gets hurt, but the city goes dark. No page tells you when. |
+| **The way out** | The boiler trip is under a red cover. Pull it to shut down the unit. That also takes all six feeders off line. |
 
 ## The manual lies
 
@@ -87,7 +89,7 @@ Every procedure in the binder is run against the simulation by `npm test`, **inc
 | **Veteran** | 10 min | The original night with overlapping failures. The clock keeps running while you read. Your previous best score counts here. |
 | **Practice** | 10 min | Rehearse a sequence of faults at full speed with hints about which manual page to read. |
 
-Start with **Rookie**. Press **Find** to face the control Dot has highlighted in gold. You still operate it yourself. Tap **Dot / Radio** to hear the current call again. Dot’s recorded voice comes through a 1970s two-way radio, with a switch click, a little hiss and a short burst of static when she signs off. Captions work with sound off. She also hands over the shift in Veteran and calls out manual pages in Practice.
+Start with **Rookie**. Press **Find** to face the control Dot has highlighted in gold. You still operate it yourself. Tap **Replay Dot** to hear the current call again. Dot’s recorded voice comes through a 1970s two-way radio, with a switch click, a little hiss and a short burst of static when she signs off. Captions work with sound off. She also hands over the shift in Veteran and calls out manual pages in Practice.
 
 Dispatch reads each load order and calls after a line strike. Maintenance tells you which feed pump is back, and the Yard reports when transformer A is available. They share a channel with Dot. Once a call ends, she gives you the instruction that matches the board right now.
 
@@ -185,7 +187,7 @@ The bots read the plant's numbers directly, and they never misread a dial or pan
 | [`assets/`](assets/) | Generated textures for the skyline, enamel, service wall and desk materials |
 | [`src/rookie.js`](src/rookie.js) | Picks Dot’s next instruction from live readings and control positions |
 | [`src/radio.js`](src/radio.js) | Displays and voices instructions and points to the matching control |
-| [`src/audio.js`](src/audio.js) | Synthesizes plant sounds and lowers them during radio calls |
+| [`src/audio.js`](src/audio.js) | Mixes [recorded effects](assets/SOUNDS.md) with synthesized machinery and lowers both during radio calls |
 | [`src/dot.js`](src/dot.js) and [`src/calls.js`](src/calls.js) | Schedule Dot’s 77 calls and [29 crew calls](src/crew.js) on one radio channel. The four voices and radio effects were generated with Sound and mixed for the game. |
 | [`src/manual.js`](src/manual.js) | The binder, typed and pencilled |
 | [`src/main.js`](src/main.js) | Camera, controls, and the start and end sheets |

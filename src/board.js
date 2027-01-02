@@ -1,6 +1,7 @@
 // The room. Builds every mesh, then update(sim) moves needles, lamps, handles and windows.
 import * as THREE from 'three';
 import { SECTIONS, DESK, W, UP, BENCH } from './layout.js';
+import { pilots } from './pilots.js';
 import * as art from './art.js';
 import { fittings, turned, recorder } from './hardware.js';
 import { lightRoom, shell, windows, lectern } from './room.js';
@@ -111,6 +112,7 @@ export function buildBoard(renderer, K, finishes) {
     return mesh(box, material, 0, y, z);
   }
 
+  const signals = pilots(kit, lamp, setLamp, glowTex);
   SECTIONS.forEach((sec, i) => {
     const th = yawOf(i), root = new THREE.Group(); root.position.set(Math.sin(th) * RAD, 0, -Math.cos(th) * RAD); root.rotation.y = -th; scene.add(root);
     // carcass
@@ -152,6 +154,11 @@ export function buildBoard(renderer, K, finishes) {
     for (const x of [-.51, -.26, .26, .51]) screw(bg, x, -.26);
     const ug = new THREE.Group(); ug.position.set(0, .985 + UP / 2, .17); ug.rotation.x = -.12; root.add(ug);
     panel(ug, UP, sec, i, art.upright);
+    signals.install(ug, sec.id);
+    if (sec.id === 'B') {
+      signals.beacon(root, -.765, false);
+      signals.beacon(root, .765, true);
+    }
     for (const side of [-1,1]) {
       screw(ug, side*1.003, .14);
       screw(ug, side*.985, -.187);
@@ -289,7 +296,11 @@ export function buildBoard(renderer, K, finishes) {
       }), t.position.x, UP / 2, .002, false);
       s.visible = spill.visible = false;
       ag.add(t, s); ug.add(spill);
-      tiles[id] = { mt, s, spill, red, sec: i };
+      hit(ag, id, .498, .154, .025, t.position.x, t.position.y);
+      const mark = mesh(new THREE.PlaneGeometry(.126, .01),
+        new THREE.MeshBasicMaterial({color:'#fff1ab',toneMapped:false}),t.position.x,t.position.y-.067,.025,false);
+      ag.add(mark);
+      tiles[id] = { mt, s, spill, red, sec: i, mark };
     }
   });
 
@@ -336,10 +347,12 @@ export function buildBoard(renderer, K, finishes) {
       if (p.cov) { p.open = Math.max(0, p.open - dt); const to = p.open > 0 ? -1.9 : 0; if (Math.abs(to - p.v) > .02) moved = true; p.v = ease(p.v, to, 14, dt); p.cov.rotation.x = p.v; } }
     if (moved) st.dirty = 1; if (st.dirty && now - (st.shAt || 0) > .1) { st.dirty = 0; st.shAt = now; renderer.shadowMap.needsUpdate = true; }
     if (parts.feeders) parts.feeders.forEach((l, k) => setLamp(l, st.test > 0 || k < s.lit));
-    const fast = Math.sin(now * 19) > 0, slow = Math.sin(now * 8) > 0;
+    signals.update(s, st.test > 0, now, calm);
+    const fast = calm || Math.sin(now * 14) > 0, slow = calm || Math.sin(now * 7) > 0;
     for (const id in tiles) {
       const q = tiles[id], a = s.al[id], first = s.firstOut === id;
-      const on = st.test > 0 || (a.st === 1 ? (first ? fast : slow) : a.st === 2 && (!first || slow || a.on));
+      q.mark.visible = first || st.test > 0;
+      const on = st.test > 0 || (a.st === 1 ? (first ? fast : slow) : a.st === 2);
       q.on = q.s.visible = q.spill.visible = on;
       q.mt.color.copy((on ? onc : off)[q.red ? 'red' : 'amb']);
       if (!on) q.mt.color.multiplyScalar(.16 + .84 * st.light);
@@ -348,7 +361,7 @@ export function buildBoard(renderer, K, finishes) {
     parts.chart(s);
     const pct = 22 / 12 + s.t / SHIFT * 8 / 12; hh.rotation.z = -pct * 6.2832; mh.rotation.z = -pct * 12 * 6.2832;
     // room light runs on bus B, half the troffers flicker when A drops
-    const want = s.busB ? (s.busA ? 1 : .62) : 0, fl2 = want && Math.abs(st.light - want) > .05 ? (Math.random() < .5 ? .4 : 1) : 1; st.light = ease(st.light, want, want ? 3.5 : 14, dt); const L = st.light * fl2; st.flash = Math.max(0, st.flash - dt * 2.4);
+    const want = s.busB ? (s.busA ? 1 : .62) : 0, fl2 = !calm && want && Math.abs(st.light - want) > .05 ? (Math.random() < .5 ? .4 : 1) : 1; st.light = ease(st.light, want, want ? 3.5 : 14, dt); const L = st.light * fl2; st.flash = Math.max(0, st.flash - dt * 2.4);
     const heat = s.flame ? s.Q * (1.26 + .07*Math.sin(15*now) + .05*Math.sin(23*now)) : 0;
     light(L, st.flash, heat);
     city(s, L, st.flash, dt, calm);
@@ -356,5 +369,5 @@ export function buildBoard(renderer, K, finishes) {
     desk(s,L);
     for (const face of illuminated) face.emissiveIntensity = .094 + .34 * L;
   }
-  return { scene, hits, parts, tiles, update, st };
+  return { scene, hits, parts, tiles, signals, update, st };
 }

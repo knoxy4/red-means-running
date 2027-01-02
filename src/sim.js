@@ -32,14 +32,14 @@ export const MOTORS = {
 };
 
 export const ENDS = {
-  relief: ['Relieved at 0600', 'You handed over a running unit.', 1],
-  safe: ['Unit tripped by operator', 'The boiler is cold and nobody is hurt. The city is dark.', 1],
+  relief: ['0600 · Day shift', 'You made it to handover.', 1],
+  safe: ['Unit tripped by operator', 'You pulled the boiler trip. All six feeders went dark.', 1],
   dry: ['Boiler tubes ruptured', 'The drum ran dry with the fire still lit.', 0],
-  burst: ['Steam drum ruptured', 'Pressure had nowhere to go.', 0],
-  boom: ['Furnace explosion', 'Unburned fuel pooled in the furnace and then it lit.', 0],
-  bearing: ['Turbine bearings wiped', 'The shaft ran without oil until the metal went.', 0],
-  water: ['Water into the turbine', 'The drum overfilled and carried over into the blades.', 0],
-  speed: ['Turbine came apart', 'It ran past anything it was built to hold.', 0],
+  burst: ['Steam drum ruptured', 'Steam pressure kept climbing until the drum split.', 0],
+  boom: ['Furnace explosion', 'The fuel that collected in the firebox caught all at once.', 0],
+  bearing: ['Turbine bearings wiped', 'The bearings overheated. The crew found metal in the oil.', 0],
+  water: ['Water into the turbine', 'The drum flooded. Water hit the blades at speed.', 0],
+  speed: ['Turbine came apart', 'The shaft went through 4,300 rpm.', 0],
 };
 
 export const FEEDERS = ['Hospital', 'East', 'Mill', 'Docks', 'North', 'Heights'];   // shed from the end, hospital last
@@ -50,6 +50,9 @@ export function rng(seed) {
 }
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lag = (x, to, tau, dt) => x + (to - x) * (1 - Math.exp(-dt / tau));
+
+const phaseError = s => Math.abs(Math.atan2(Math.sin(s.phase), Math.cos(s.phase))) * 57.3;
+export const inStep = s => phaseError(s) < 28 && Math.abs(s.rpm - 3600) < 40 && Math.abs(s.kv - 22) < 1.6;
 
 export function createSim(seed = 1, mode = 'night') {
   const R = rng(seed);
@@ -65,20 +68,26 @@ export function createSim(seed = 1, mode = 'night') {
     latched: true, thr: .75, rpm: 3600, mw: 300, kv: 22, drift: 0, driftTo: 0, phase: 0, vib: 1.5, shock: 0, genLock: 0,
     vac: 1, foulA: 0, foulB: 0, oilP: 1, tb: 175, coolEff: 1,
     order: 300, orderTo: 300, lit: 6, cityT: 0, onOrder: 0, mwh: 0,
-    f: {}, tmr: {}, al: {}, firstOut: null, horn: false,
+    f: {}, tmr: {}, al: {}, firstOut: null, horn: false, hornRed: false,
   };
   for (const k in MOTORS) s.m[k] = { on: k !== 'fpC', rush: 0, lock: 0, dead: false };
-  for (const k in ALARMS) s.al[k] = { on: false, st: 0 };   // st: 0 dark, 1 flashing, 2 steady
+  for (const k in ALARMS) s.al[k] = { on: false, st: 0, audible: false, since: null, cleared: null };   // st: 0 dark, 1 flashing, 2 steady
 
   const note = (k, msg) => s.log.push({ t: s.t, k, msg });
-  const call = (who, msg, voice) => s.calls.push({ t: s.t, who, msg, voice });
+  const call = (who, msg, voice) => {
+    s.calls.push({ t: s.t, who, msg, voice });
+    note('radio', who + ' · ' + msg);
+  };
 
   // ---------- the night's trouble ----------
   const FAULTS = {
     fpTrip() { const k = R() < .5 ? 'fpA' : 'fpB'; if (!s.m[k].on) return false;
       const repair = rookie ? 50 : 170;
       trip(k, repair); note('fault', `${MOTORS[k].name} seized and tripped`);
-      after(rookie ? repair : 168, () => call('Maintenance', `${MOTORS[k].name} has a new coupling on it. You can have it back.`, k)); },
+      after(repair, () => {
+        s.m[k].lock = 0;
+        call('Maintenance', `${MOTORS[k].name} released for service`, k);
+      }); },
     cwFoul() { const k = R() < .5 ? 'foulA' : 'foulB'; if (s[k] > .1) return false;
       s.f[k] = 1; note('fault', `Weed on circ strainer ${k.slice(-1)}`); },
     coolFoul() { if (s.coolEff < 1) return false; s.f.cool = 1; note('fault', 'Oil cooler started to foul'); },
@@ -89,10 +98,10 @@ export function createSim(seed = 1, mode = 'night') {
     reliefStuck() { if (!s.c.block || s.reliefReal) return false; s.f.relief = 1; note('fault', 'Relief valve lifted and stuck open');
       after(110, () => { s.f.relief = 0; }); },
     busA() { if (!s.xfmrA) return false; s.xfmrA = false; note('fault', 'Transformer A failed');
-      after(80, () => { s.xfmrA = true; call('Yard', 'Transformer A is back. Close your feed when you want it.', 'yard'); }); },
+      after(80, () => { s.xfmrA = true; call('Yard', 'Transformer A back in service', 'yard'); }); },
     oilTrip() { if (!s.m.lubeM.on) return false; trip('lubeM', 25); note('fault', 'Main oil pump tripped'); },
     reject() { if (!s.c.genBk) return false; s.c.genBk = false; s.genLock = 6; s.ev.push('bang');
-      note('fault', 'Lightning on the line, generator breaker opened'); call('Dispatch', 'We took a strike on the line. You are off the grid. Get back on.', 'strike'); },
+      note('fault', 'Lightning on the line, generator breaker opened'); call('Dispatch', 'Line strike. Unit off the grid', 'strike'); },
   };
   const later = [];
   const after = (sec, fn) => later.push({ t: s.t + sec, fn });
@@ -120,6 +129,16 @@ export function createSim(seed = 1, mode = 'night') {
   const held = (k, cond, sec, dt) => { s.tmr[k] = cond ? (s.tmr[k] || 0) + dt : 0; return s.tmr[k] > sec; };
   function end(k) { if (s.over) return; s.over = k; note('end', ENDS[k][0]); s.ev.push(ENDS[k][2] ? 'quiet' : 'boom'); }
   function tripTurbine(why) { if (!s.latched) return; s.latched = false; s.ev.push('trip'); note('auto', `Turbine tripped: ${why}`); }
+
+  // Silencing applies only to this set of windows. A later warning can ring
+  // on its own even with a silenced trip still flashing.
+  function sounder() {
+    s.horn = s.hornRed = false;
+    for (const k in s.al) if (s.al[k].audible) {
+      s.horn = true;
+      if (ALARMS[k][1]) s.hornRed = true;
+    }
+  }
 
   // ---------- operator input. returns false when the board refuses ----------
   s.act = (id, v) => {
@@ -156,15 +175,28 @@ export function createSim(seed = 1, mode = 'night') {
       case 'btrip': say('Boiler tripped by hand'); s.flame = false; s.c.fuel = 0; s.latched = false; s.c.genBk = false; s.mw = 0; s.lit = 0; end('safe'); return true;
       case 'genBk': if (c.genBk) { c.genBk = false; say('Generator breaker opened'); break; }
         if (s.genLock > 0 || s.rpm < 3000) { s.ev.push('refuse'); say('Generator breaker refused'); return false; }
-        { const deg = Math.abs(Math.atan2(Math.sin(s.phase), Math.cos(s.phase))) * 57.3, slip = Math.abs(s.rpm - 3600), dv = Math.abs(s.kv - 22);
-          if (deg < 28 && slip < 40 && dv < 1.6) { c.genBk = true; s.rpm = 3600; say(`Synchronised, ${Math.round(deg)} degrees off`); }
+        { const deg = phaseError(s);
+          if (inStep(s)) { c.genBk = true; s.rpm = 3600; say(`Synchronised, ${Math.round(deg)} degrees off`); }
           else { s.shock = Math.min(12, 3 + deg / 20); s.genLock = 8; s.tb += deg > 90 ? 30 : 8; s.ev.push('bang'); say(`Closed ${Math.round(deg)} degrees out of step, breaker threw itself open`); return false; } } break;
-      case 'ack': for (const k in s.al) if (s.al[k].st === 1) s.al[k].st = s.al[k].on ? 2 : 0; s.horn = false; s.ev.push('click'); return true;
-      case 'silence': s.horn = false; s.ev.push('click'); return true;
-      case 'reset': s.firstOut = null; s.ev.push('click'); return true;
+      case 'ack': case 'silence': {
+        if (id === 'ack' && v != null && !Object.hasOwn(s.al, v)) return false;
+        let changed = false;
+        for (const [k, a] of Object.entries(s.al)) {
+          if (id === 'ack' && v != null && k !== v) continue;
+          if (a.audible) changed = true;
+          a.audible = false;
+          if (id === 'ack' && a.st === 1) { a.st = a.on ? 2 : 0; changed = true; }
+        }
+        sounder();
+        if (changed) say(id === 'silence' ? 'Horn silenced' : v ? v + ' acknowledged' : 'Board acknowledged');
+        s.ev.push('click'); return true;
+      }
+      case 'reset':
+        if (s.firstOut) say('First out reset · ' + s.firstOut);
+        s.firstOut = null; s.ev.push('click'); return true;
       default: return false;
     }
-    s.ev.push('clunk'); return true;
+    s.ev.push(['brkA','brkB','tie','dgBrk','genBk'].includes(id) ? 'disconnect' : 'clunk'); return true;
   };
 
   // ---------- one step ----------
@@ -176,7 +208,7 @@ export function createSim(seed = 1, mode = 'night') {
     for (let i = later.length - 1; i >= 0; i--) if (s.t >= later[i].t) later.splice(i, 1)[0].fn();
     if (s.t >= nextOrder && s.t < SHIFT - 40) {
       let to; do { to = rookie ? 260 + Math.floor(R() * 5) * 20 : Math.round((235 + R() * 120) / 5) * 5; } while (Math.abs(to - s.orderTo) < 20 || Math.abs(to - s.orderTo) > 65);
-      s.orderTo = to; nextOrder = rookie ? s.t + 80 : s.t + 62 + R() * 24; call('Dispatch', `Unit 3, load order is ${to} megawatts.`, `mw${to}`);
+      s.orderTo = to; nextOrder = rookie ? s.t + 80 : s.t + 62 + R() * 24; call('Dispatch', `New order, ${to} megawatts`, `mw${to}`);
       s.driftTo = (R() - .5) * 3; }
     s.order += clamp(s.orderTo - s.order, -4 * dt, 4 * dt);
     s.drift = lag(s.drift, s.driftTo, 20, dt);
@@ -200,12 +232,15 @@ export function createSim(seed = 1, mode = 'night') {
     const wasA = s.busA, wasB = s.busB;
     s.busA = c.brkA || c.dgBrk || (c.tie && c.brkB); s.busB = c.brkB || (c.tie && (c.brkA || c.dgBrk));
     if (wasA && !s.busA) { s.ev.push('dark'); note('auto', 'Bus A dead'); } if (wasB && !s.busB) { s.ev.push('dark'); note('auto', 'Bus B dead'); }
-    for (const k in MOTORS) if (m[k].on && !s['bus' + MOTORS[k].bus]) { m[k].on = false; m[k].dead = true; }
+    for (const k in MOTORS) if (m[k].on && !s['bus' + MOTORS[k].bus]) {
+      m[k].on = false; m[k].rush = 0; m[k].dead = true;
+      note('auto', `${MOTORS[k].name} dropped out · bus ${MOTORS[k].bus}`);
+    }
     s.batt = clamp(s.batt + (s.busB ? .5 : -.15) * dt - (c.lubeX ? .55 : 0) * dt, 0, 100);
 
     // slow faults
     for (const k of ['foulA', 'foulB']) { if (s.f[k]) s[k] = Math.min(.95, s[k] + .03 * dt);
-      const p = k === 'foulA' ? 'A' : 'B'; if (held('fl' + p, c['flush' + p] && !m['cw' + p].on && s[k] > 0, 3.5 * s.pace, dt)) { s[k] = 0; s.f[k] = 0; note('act', `Strainer ${p} flushed clean`); s.ev.push('start'); } }
+      const p = k === 'foulA' ? 'A' : 'B'; if (held('fl' + p, c['flush' + p] && !m['cw' + p].on && s[k] > 0, 3.5 * s.pace, dt)) { s[k] = 0; s.f[k] = 0; note('act', `Strainer ${p} flushed clean`); s.ev.push('flush'); } }
     if (s.f.cool) s.coolEff = Math.max(.55, s.coolEff - .02 * dt);
 
     // fire
@@ -279,11 +314,24 @@ export function createSim(seed = 1, mode = 'night') {
       B1: s.P > 1.07, B2: s.P < .86, B3: s.o2 < 1.4 && c.fuel > .05, B4: !s.flame, B5: m.fanA.dead, B6: m.fanB.dead, B7: s.reliefCmd, B8: s.pool > .22,
       T1: s.rpm > 3780, T2: !s.latched, T3: s.tb > 200, T4: s.oilP < .5, T5: s.vib > 4.5, T6: s.tb > 232, T7: held('oo', Math.abs(ratio - 1) > .07, 8, dt), T8: xOn && !m.lubeM.on,
       G1: s.vac < .87, G2: s.vac < .7, G3: m.cwA.dead, G4: m.cwB.dead, G5: s.foulA > .35 || s.foulB > .35, G6: !c.genBk, G7: Math.abs(s.kv - 22) > 1.15, G8: !m.eject.on };
-    let fresh = false; const quiet = !Object.values(s.al).some(x => x.st === 1);
-    for (const k in A) { const q = s.al[k];
-      if (A[k] && !q.on) { q.on = true; q.st = 1; s.horn = true; if (quiet && !fresh && !s.firstOut) s.firstOut = k; fresh = true; note('alarm', `${k} ${ALARMS[k][0]}`); }
-      else if (!A[k] && q.on) { q.on = false; if (q.st === 2) q.st = 0; } }
-    if (fresh) s.ev.push(ALARMS[s.firstOut || 'E5'][1] ? 'alarmRed' : 'alarm');
+    let fresh = false;
+    for (const [k, active] of Object.entries(A)) {
+      const q = s.al[k];
+      if (active && !q.on) {
+        q.on = q.audible = true; q.st = 1; q.since = s.t; q.cleared = null;
+        s.firstOut ??= k;
+        fresh = true;
+        note('alarm', `${k} ${ALARMS[k][0]}`);
+      } else if (!active && q.on) {
+        q.on = false; q.cleared = s.t;
+        if (q.st === 2) q.st = 0;
+        note('return', k + ' returned to normal');
+      }
+    }
+    if (fresh) {
+      sounder();
+      s.ev.push(s.hornRed ? 'alarmRed' : 'alarm');
+    }
   };
   return s;
 }

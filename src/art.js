@@ -169,7 +169,7 @@ export function upright(sec, K, idx, stock) {
     ink(x, X(-.62), Y(.335), 'STEAM TO TURBINE', .024 * K); ink(x, X(.61), Y(.335), 'FEED TO DRUM', .024 * K);
   }
   if (idx === 2) { pipe(x, PIPE.steam, P([-1.04, .06], [1.04, .06]), t); pipe(x, PIPE.steam, P([0, .06], [0, .3]), t); pipe(x, PIPE.steam, P([.2, .5], [.42, .5], [.42, .68], [.5, .68]), t); pipe(x, PIPE.air, P([-1.04, .47], [-.6, .47], [-.6, .4]), t); ink(x, X(.32), Y(.535), 'RELIEF', .024 * K); }
-  if (idx === 3) { pipe(x, PIPE.steam, P([-1.04, .06], [0, .06], [0, .3]), t); pipe(x, PIPE.power, P([.2, .5], [.44, .5], [.44, .06], [1.04, .06]), t); pipe(x, PIPE.oil, P([-.6, .15], [-.4, .15], [-.4, .47], [-.6, .47]), t); ink(x, X(-.2), Y(.085), 'MAIN STEAM', .024 * K); }
+  if (idx === 3) { pipe(x, PIPE.steam, P([-1.04, .06], [0, .06], [0, .3]), t); pipe(x, PIPE.power, P([.2, .5], [.46, .5], [.46, .06], [1.04, .06]), t); pipe(x, PIPE.oil, P([-.6, .15], [-.45, .15], [-.45, .47], [-.6, .47]), t); ink(x, X(-.2), Y(.085), 'MAIN STEAM', .024 * K); }
   if (idx === 4) { pipe(x, PIPE.power, P([-1.04, .06], [0, .06], [0, .3]), t); pipe(x, PIPE.power, P([0, .06], [1.04, .06]), t); pipe(x, PIPE.cool, P([-1.04, .475], [-.6, .475]), t); ink(x, X(.42), Y(.085), 'TO CITY', .024 * K); }
   for (const g of sec.gauges) { g.type === 'vert' ? vert(x, X(g.u), Y(g.v), g, K) : soft(x, X(g.u + .008), Y(g.v - .025), g.r * K * 1.49, .96); plate(x, X(g.u), Y(g.v - (g.type === 'vert' ? .375 : g.r + .047)), g.label, (g.r > .15 ? .037 : .032) * K); }
   for (const e of sec.extras || []) { if (e.kind === 'sight') { soft(x, X(e.u), Y(e.v), .16 * K, .6); plate(x, X(e.u), Y(e.v - .169), e.label, .029 * K); }

@@ -78,7 +78,12 @@ export function makeRadio(board, cam, view, audio) {
       bar.classList.toggle('receiving', audio.guiding());
       if (repeat.disabled !== muted) repeat.disabled = muted;
       current = next;
-      const reading = next.target == null ? '' : '  Now ' + Math.round(s.c[next.id]*100) + '%.';
+      let reading = next.target == null ? '' : '  ·  Now ' + Math.round(s.c[next.id]*100) + '%';
+      if (next.id?.startsWith('flush') && s.c[next.id]) {
+        const t = s.tmr['fl' + next.id.at(-1)] || 0;
+        reading = '  ·  ' + Math.min(99, Math.floor(t / (3.5*s.pace)*100)) + '%';
+      }
+      if (next.call === 'clear') reading = '  ' + Math.round(s.mw) + ' / ' + s.orderTo + ' MW';
       const text = next.text + reading;
       if (cue.textContent !== text) cue.textContent = text;
       locate(next.id);

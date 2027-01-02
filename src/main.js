@@ -6,6 +6,7 @@ import { loadFinishes } from './art.js';
 import { buildBoard, yawOf, STEP } from './board.js';
 import { makeAudio } from './audio.js';
 import { makeRadio } from './radio.js';
+import { reading } from './indicators.js';
 import { PAGES, TABS } from './manual.js';
 
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer:coarse)').matches, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -16,7 +17,7 @@ let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('v'), antiali
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.02;
 const finishes = loadFinishes();
 try { await Promise.race([Promise.all(['600 30px "Barlow Condensed"', '700 30px "Barlow Condensed"', '500 30px "Barlow Condensed"', '700 30px Caveat'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 3500))]); } catch {}
-const B = buildBoard(renderer, touch ? 680 : 1120, await finishes), cam = new THREE.PerspectiveCamera(55, 1, .05, 20), audio = makeAudio();
+const B = buildBoard(renderer, touch ? 680 : 1120, await finishes), cam = new THREE.PerspectiveCamera(55, 1, .05, 20), audio = makeAudio(caption);
 
 let sim = createSim(1, 'quiet'), hist = [], playing = false, paused = false, acc = 0, now = 0, last = 0, seed = 0, callN = 0, logN = 0, hints = [], endAt = 0;
 const view = { yaw: 0, pitch: -.067, lean: 0, tyaw: 0, tpitch: -.067, tlean: 0, shake: 0 }, key = {};
@@ -29,12 +30,21 @@ function act(id, v) { if (!playing || paused || readingPause() || sim.over) retu
 const press = id => { const p = B.parts[id]; if (p && p.b) p.press = 1; };
 const val = id => sim.c[id];
 function use(id) {                                    // a plain click
+  if (ALARMS[id]) { selectPoint(point === id ? null : id); return; }
   if (id === 'manual') return openBook(true);
   const p = B.parts[id]; if (p?.type === 'guard') { if (p.open <= 0 || p.v > -.9) { p.open = 5; audio.play('click'); return tipAt(id, 'Cover up. Press again to trip.'); } p.open = 1; act(id); return; }
   const ok = act(id); tipAt(id, ok ? null : why(id), !ok);
 }
-function why(id) { const m = MOTORS[id]; if (m) return sim.m[id].lock > 0 ? 'Locked out' : sim['bus' + m.bus] ? 'Will not take' : `Bus ${m.bus} is dead`; return 'Will not take'; }
-function state(id) { const c = NAME[id]; if (!c) return { ack: 'Acknowledge', silence: 'Silence horn', reset: 'Reset first-in', test: 'Lamp test', manual: 'Operating manual' }[id] || ''; const n = c.label[0] + c.label.slice(1).toLowerCase().replace(/\b([abc])$/, x => x.toUpperCase()).replace('bus a', 'bus A').replace('bus b', 'bus B');
+function why(id) {
+  const m = MOTORS[id];
+  if (m) return sim.m[id].lock > 0 ? 'Motor locked out' : 'No power on bus ' + m.bus;
+  if (id === 'dgBrk') return sim.busA ? 'Bus A is already live' : 'Diesel below 850 rpm';
+  if (id === 'brkA' && !sim.xfmrA) return 'Transformer A is out';
+  if (id === 'latch') return sim.latched ? 'Already latched' : sim.c.throttle > .05 ? 'Close the throttle first' : 'Check vacuum and oil pressure';
+  if (id === 'genBk' && sim.rpm < 3000) return 'Generator below speed';
+  return 'Breaker locked out';
+}
+function state(id) { if (ALARMS[id]) return id + ' · Click for live readings'; const c = NAME[id]; if (!c) return { ack: 'Acknowledge', silence: 'Silence horn', reset: 'Reset first-in', test: 'Lamp test', manual: 'Operating manual' }[id] || ''; const n = c.label[0] + c.label.slice(1).toLowerCase().replace(/\b([abc])$/, x => x.toUpperCase()).replace('bus a', 'bus A').replace('bus b', 'bus B');
   if (c.type === 'lever' || c.type === 'knob') return `${n}  ${Math.round(val(id) * 100)}`; if (c.type === 'sw') return `${n}  ${(id in sim.m ? sim.m[id].on : sim.c[id]) ? (c.on === 'RUN' ? 'running' : 'closed') : (c.on === 'RUN' ? 'stopped' : 'open')}`; if (c.type === 'tog') return `${n}  ${(c.get(sim) ? c.on : c.off).toLowerCase()}`; return n; }
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let hover = null, drag = null, px = 0, py = 0, tipHold = 0; const pts = new Map();
@@ -70,7 +80,7 @@ addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) retur
   if (k === 'p') return pause(!paused);
   if (paused) return;
   if (k === 'm' || k === 'tab') { e.preventDefault(); return openBook(!book.on); }
-  if (k === 'escape') return openBook(false);
+  if (k === 'escape') { if (book.on) return openBook(false); return selectPoint(null); }
   if (readingPause() && !['arrowleft','arrowright'].includes(k)) return;
   if (k === ' ') { e.preventDefault(); act('ack'); return; } if (book.on && (k === 'arrowleft' || k === 'arrowright')) { e.preventDefault(); return turn(k === 'arrowleft' ? -1 : 1); }
   if ('12345'.includes(k)) return goto(+k - 1); key[k] = 1; if (k.startsWith('arrow')) e.preventDefault(); });
@@ -99,6 +109,25 @@ $('prev').onclick = () => turn(-1); $('next').onclick = () => turn(1); $('shut')
 
 // ---------- hud ----------
 $('st').innerHTML = SECTIONS.map((q, i) => `<button data-i="${i}" title="${q.name}">${['Elec', 'Feed', 'Boiler', 'Turb', 'Grid'][i]}</button>`).join(''); $('st').onclick = e => { const b = e.target.closest('button'); if (b) goto(+b.dataset.i); };
+let point;
+function selectPoint(id) {
+  point = id;
+  $('point').hidden = !id;
+  if (!id) return;
+  $('pointTitle').textContent = id + '  ·  ' + ALARMS[id][0];
+  $('single').textContent = 'Ack ' + id;
+  showPoint();
+}
+function showPoint() {
+  const a = sim.al[point];
+  const state = a.on ? a.st === 2 ? 'Active · Acknowledged' : 'Active' : a.st ? 'Cleared · Awaiting ack' : 'Normal';
+  const since = a.since == null ? '' : ' · In ' + clock(a.since) + (a.cleared == null ? '' : ' · Out ' + clock(a.cleared));
+  $('pointStatus').textContent = (point === sim.firstOut ? 'First out · ' : '') + state + since;
+  $('pointRead').textContent = reading(sim,point);
+  $('single').disabled = paused || a.st !== 1;
+}
+$('single').onclick = () => { if (point) { act('ack',point); showPoint(); } };
+$('dismiss').onclick = () => selectPoint(null);
 const radio = makeRadio(B, cam, view, audio);
 function releaseControls() {
   if (drag?.kind === 'hold') {
@@ -111,25 +140,28 @@ function releaseControls() {
 }
 $('lean').onclick = () => { view.tlean = view.tlean > .5 ? 0 : 1; }; let mute = false; $('snd').onclick = () => { mute = !mute; audio.mute(mute); $('snd').textContent = mute ? 'Sound off' : 'Sound on'; }; $('pau').onclick = () => pause(!paused);
 function pause(v) {
-  if (v && sim.mode === 'rookie') { releaseControls(); radio.reset(); }
+  if (v) {
+    releaseControls();
+    if (sim.mode === 'rookie') radio.reset();
+  }
   paused = v;
   if (readingPause()) $('shut').textContent = v ? 'Close' : 'Resume shift';
   $('pau').textContent = v ? 'Resume' : 'Pause';
-  if (v) { audio.stopVoice(); audio.hush(); caption('Paused', 'The plant is stopped too.', 1e9); }
+  if (v) { audio.stopVoice(); audio.hush(); caption('Shift paused', 'Press P or Resume to continue.', 1e9); }
   else { capT = 0; $('cap').classList.remove('on'); }
 }
-let capT = 0; function caption(who, msg, sec = 7) { const c = $('cap'); c.replaceChildren(Object.assign(document.createElement('b'), { textContent: who + '  ' }), msg); c.classList.add('on'); capT = now + sec; }
+let capT = 0; function caption(who, msg, sec = 7) { const c = $('cap'); if (!who) { capT = 0; c.classList.remove('on'); return; } c.replaceChildren(Object.assign(document.createElement('b'), { textContent: who + '  ' }), msg); c.classList.add('on'); capT = now + sec; }
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !sim.over) pause(true); });
 
 // ---------- shift ----------
 const HINT = {
-  strainer: [7, 'Vacuum'], cooler: [6, 'Turbine'], fan: [3, 'Fire'],
-  'feed pump': [2, 'Feed'], level: [10, 'Feed'], transformer: [1, 'Power']
+  strainer: 7, cooler: 6, fan: 3, 'feed pump': 2, level: 10, transformer: 1
 };
 const modeName = { night: 'Veteran', practice: 'Practice', rookie: 'Rookie' };
 function begin(mode, sd, replay) {
   releaseControls();
   radio.begin();
+  selectPoint(null);
   openBookOff();
   book.p = 0;
   document.body.classList.toggle('training', mode === 'rookie');
@@ -138,7 +170,6 @@ function begin(mode, sd, replay) {
   seed = sd || Math.floor(1000 + Math.random() * 9000); sim = createSim(seed, mode); hist = []; callN = logN = 0; hints = []; endAt = 0; playing = true; paused = false; $('pau').textContent = 'Pause'; acc = 0; Object.assign(view, { tyaw: 0, tpitch: -.067, tlean: 0 }); wakeHUD(); document.body.classList.remove('idle'); $('start').classList.remove('on'); $('end').classList.remove('on');
   if (replay) { for (const [n, id, v] of replay.h) { while (stepN() < n && !sim.over) sim.step(DT); hist.push([n, id, v]); sim.act(id, v); } while (stepN() < replay.n && !sim.over) sim.step(DT); sim.ev.length = 0; callN = sim.calls.length; logN = sim.log.length; pause(true); }
   else if (mode !== 'rookie') {
-    caption('Dot', 'Unit 3, Dot here. She’s yours. 300 megawatts, everything steady.', 6);
     audio.say('handover');
   }
 }
@@ -150,9 +181,9 @@ $('choose').onclick = () => {
   document.body.classList.remove('training');
   sim = createSim(1, 'quiet');
 };
-function finish() { radio.reset(); playing = false; openBookOff(); const g = grade(sim), [t, d, ok] = ENDS[sim.over], kept = Math.round(g.kept * 100); document.body.classList.add('idle'); $('et').textContent = t; $('es').textContent = modeName[sim.mode] + ' shift · ' + d; if (sim.mode === 'night' && kept > best.get()) best.set(kept);
+function finish() { radio.reset(); playing = false; openBookOff(); const g = grade(sim), [t, d, ok] = ENDS[sim.over], kept = Math.round(g.kept * 100); document.body.classList.add('idle'); $('et').textContent = t; $('es').textContent = modeName[sim.mode] + ' · ' + (sim.over === 'relief' ? `You handed over at ${Math.round(sim.mw)} MW with ${sim.lit} of 6 feeders on.` : d); if (sim.mode === 'night' && kept > best.get()) best.set(kept);
   const cell = (a, b) => `<div><b>${a}</b>${b}</div>`; $('en').innerHTML = cell(kept + '%', 'city kept lit') + cell(Math.round(g.order * 100) + '%', 'on load order') + cell(clock(sim.t), ok && sim.over === 'relief' ? 'handed over' : 'ended') + cell(sim.log.filter(l => l.k === 'alarm').length, 'alarms') + (sim.mode === 'night' && best.get() ? cell(best.get() + '%', 'best veteran') : '');
-  $('logs').replaceChildren(...sim.log.filter(l => l.k !== 'alarm').map(l => { const r = document.createElement('div'); r.className = l.k; const a = document.createElement('span'), b = document.createElement('span'); a.textContent = clock(l.t); b.textContent = (l.k === 'act' ? 'You: ' : '') + l.msg; r.append(a, b); return r; })); $('end').classList.add('on'); $('logs').scrollTop = 0; $('end').scrollTop = 0; }
+  $('logs').replaceChildren(...sim.log.map(l => { const r = document.createElement('div'); r.className = l.k; const a = document.createElement('span'), b = document.createElement('span'); a.textContent = clock(l.t); b.textContent = (l.k === 'act' ? 'Board · ' : '') + l.msg; r.append(a, b); return r; })); $('end').classList.add('on'); $('logs').scrollTop = 0; $('end').scrollTop = 0; }
 function openBookOff() { book.on = false; $('book').classList.remove('on'); document.body.classList.remove('reading'); $('man').textContent = 'Manual'; }
 
 // ---------- frame ----------
@@ -171,20 +202,16 @@ const SH = { bang: 1, trip: .5, breaker: .4, boom: 2.4, district: .15, whoof: .5
 function pump() { for (const e of sim.ev) { audio.play(e); if (SH[e]) view.shake = Math.max(view.shake, SH[e]); if (e === 'bang') B.st.flash = 1; } sim.ev.length = 0;
   while (callN < sim.calls.length) {
     const c = sim.calls[callN++];
-    audio.receive(c.voice, () => caption(c.who, c.msg, 8));
+    audio.receive(c.voice, c.who);
   }
   while (logN < sim.log.length) {
     const l = sim.log[logN++];
     if (sim.mode !== 'practice' || l.k !== 'fault') continue;
     const h = Object.keys(HINT).find(k => l.msg.toLowerCase().includes(k));
-    if (h) {
-      const [ep, tab] = HINT[h];
-      hints.push({ t: sim.t + 9, call: 'ep' + ep, m: `${l.msg}. Manual, EP-${ep}, ${tab} tab.` });
-    }
+    if (h) hints.push({ t: sim.t + 9, call: 'ep' + HINT[h] });
   }
   while (hints.length && sim.t >= hints[0].t) {
     const hint = hints.shift();
-    caption('Dot', hint.m, 14);
     audio.say(hint.call);
   }
 }
@@ -203,11 +230,20 @@ export function frame(dt) { now += dt;
   const m = 1 - Math.exp(-dt * 9); view.yaw += (view.tyaw - view.yaw) * m; view.pitch += (view.tpitch - view.pitch) * m; view.lean += (view.tlean - view.lean) * m; view.shake *= Math.exp(-dt * 2.6);
   const q = calm ? 0 : view.shake * .02 + Math.max(0, sim.vib - 4) * .0006, sx = (Math.random() - .5) * q, sy = (Math.random() - .5) * q, l = view.lean * 1.52;
   cam.position.set(Math.sin(view.yaw) * l + sx, 1.613 - view.lean * .112 + sy, -Math.cos(view.yaw) * l); cam.rotation.set(view.pitch - view.lean * .25 + sy, -view.yaw + sx, 0, 'YXZ');
-  B.update(sim, dt, now, calm); audio.frame(sim, now, book.on); if (paused || readingPause() || !playing && !sim.over) audio.hush();
+  B.update(sim, dt, now, calm); if (paused || readingPause() || !playing) audio.hush();
+  else audio.frame(sim, now, book.on);
+  if (point && playing) showPoint();
   // hover label and side glow
   if (playing && !drag && !touch && !book.on) { const id = cv.matches(':hover') ? pickAt(px, py) : null; if (id !== hover) { hover = id; cv.style.cursor = id ? 'pointer' : 'grab'; tipHold = 0; } if (id && now > tipHold) tipAt(id); } if ((!hover && !drag && now > tipHold) || (touch && !drag && now > tipHold) || book.on) $('tip').style.opacity = 0;
-  if (playing) { const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect); let L = 0, R = 0; for (const id in B.tiles) if (sim.al[id].st === 1) { const d = yawOf(B.tiles[id].sec) - view.yaw, lv = B.tiles[id].red ? 2 : 1; if (d < -half * .92) L = Math.max(L, lv); if (d > half * .92) R = Math.max(R, lv); } const pulse = .45 + .4 * Math.sin(now * 8); for (const [e, v] of [['eL', L], ['eR', R]]) { $(e).style.opacity = v ? pulse : 0; $(e).classList.toggle('red', v === 2); }
-    const near = Math.round(view.yaw / STEP) + 2; [...$('st').children].forEach((b, i) => b.classList.toggle('on', i === near)); }
+  if (playing) { const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect); const levels = [0,0,0,0,0]; let L = 0, R = 0; for (const id in B.tiles) if (sim.al[id].st === 1) { const d = yawOf(B.tiles[id].sec) - view.yaw, lv = B.tiles[id].red ? 2 : 1; const section = B.tiles[id].sec; levels[section] = Math.max(levels[section],lv); if (d < -half * .92) L = Math.max(L, lv); if (d > half * .92) R = Math.max(R, lv); } const pulse = calm ? .6 : .45 + .4 * Math.sin(now * 8); for (const [e, v] of [['eL', L], ['eR', R]]) { $(e).style.opacity = v ? pulse : 0; $(e).classList.toggle('red', v === 2); }
+    const near = Math.round(view.yaw / STEP) + 2; [...$('st').children].forEach((b, i) => {
+      b.classList.toggle('on', i === near);
+      const alert = ['','amber','red'][levels[i]];
+      if (alert !== (b.dataset.alert || '')) {
+        if (alert) b.dataset.alert = alert;
+        else delete b.dataset.alert;
+      }
+    }); }
   if (capT && now > capT || (!paused && capT > 1e8)) { $('cap').classList.remove('on'); capT = 0; }
   renderer.render(B.scene, cam);
   if (playing && sim.mode === 'rookie' && !paused && !book.on) {
@@ -215,7 +251,7 @@ export function frame(dt) { now += dt;
     else radio.update(sim, mute, drag?.kind === 'move' ? drag.id : null);
   }
 }
-if (touch) $('keys').innerHTML = [['Look', 'Drag the board, or tap a panel name'], ['Lean in', 'Pinch, or the Lean in button'], ['Switches', 'Tap'], ['Levers, knobs', 'Drag up or down'], ['Flush', 'Press and hold'], ['Manual', 'Rookie pauses while you read']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+if (touch) $('keys').innerHTML = [['Look', 'Drag the board, or tap a panel name'], ['Lean in', 'Pinch, or the Lean in button'], ['Switches', 'Tap. Tap an alarm window to see its readings.'], ['Levers, knobs', 'Drag up or down'], ['Flush', 'Press and hold'], ['Manual', 'Rookie pauses while you read']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
 let auto = !new URLSearchParams(location.search).has('hold');
 function loop(t) { const dt = Math.min(.1, (t - last) / 1000 || .016); last = t; if (auto) frame(dt); requestAnimationFrame(loop); }
 document.body.classList.add('idle'); $('load').remove(); frame(.016); requestAnimationFrame(loop);
